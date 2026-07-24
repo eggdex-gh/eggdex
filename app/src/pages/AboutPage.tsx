@@ -31,7 +31,7 @@ export function AboutPage() {
             <h2 className="font-display text-xl font-semibold">Egg Debt Clock</h2>
             <p className="mt-1 text-sm text-ink-muted">
               As we all know, money isnt real.  I prefer to view the U.S. debt clock denominated in eggs: national debt divided by EggDex&apos;s trusted
-              average unit cost. How many trillion eggs deep are we?
+              average unit cost. The golden yolky standard.How many trillion eggs deep are we?
             </p>
           </section>
           <section>
