@@ -1,0 +1,34 @@
+[
+  {
+    "chainName": "Costco",
+    "address": "4500 5th Ave S",
+    "city": "Seattle",
+    "stateCode": "WA",
+    "zip": "98108",
+    "lat": 47.563,
+    "lng": -122.328,
+    "brand": "Kirkland Signature",
+    "price": 7.99,
+    "count": 24,
+    "isCageFree": true,
+    "purchased": true
+  },
+  {
+    "chainName": "Whole Foods",
+    "address": "2001 University Ave",
+    "city": "Austin",
+    "stateCode": "TX",
+    "zip": "78705",
+    "lat": 30.284,
+    "lng": -97.734,
+    "brand": "Vital Farms",
+    "price": 8.99,
+    "count": 12,
+    "color": "brown",
+    "isOrganic": true,
+    "isCageFree": true,
+    "isFreeRange": true,
+    "isPastureRaised": true,
+    "purchased": false
+  }
+]

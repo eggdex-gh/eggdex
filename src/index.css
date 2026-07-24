@@ -1,0 +1,67 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+@theme {
+  --font-display: "Fraunces", "Georgia", serif;
+  --font-sans: "DM Sans", "Helvetica Neue", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-yolk: #f5b942;
+  --color-yolk-deep: #d4920f;
+  --color-shell: #fff8ee;
+  --color-shell-dim: #f3e6d4;
+  --color-ink: #1a1410;
+  --color-ink-muted: #5c534c;
+  --color-moss: #2f5d3a;
+  --color-moss-bright: #3d7a4a;
+  --color-verified: #2f5d3a;
+  --color-eggregator: #1d4e89;
+  --color-unverified: #8a6a2f;
+  --color-clock-bg: #0c0f12;
+  --color-clock-digit: #ff3b2f;
+  --color-clock-muted: #6b7280;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background: var(--color-shell);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+}
+
+@layer utilities {
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+/* MapLibre popup polish */
+.maplibregl-popup-content {
+  padding: 0 !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: 0 12px 40px rgba(26, 20, 16, 0.18) !important;
+  font-family: var(--font-sans);
+}
+
+.maplibregl-popup-close-button {
+  font-size: 18px;
+  padding: 4px 8px;
+}
