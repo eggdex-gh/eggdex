@@ -1,0 +1,40 @@
+[
+  {
+    "chainName": "Costco",
+    "address": "4500 5th Ave S",
+    "city": "Seattle",
+    "stateCode": "WA",
+    "zip": "98108",
+    "brand": "Kirkland Signature",
+    "price": 7.99,
+    "count": 24,
+    "isCageFree": true,
+    "purchased": true,
+    "observedAt": "2026-07-23"
+  },
+  {
+    "chainName": "Walmart",
+    "address": "2700 S Lamar Blvd",
+    "city": "Austin",
+    "stateCode": "TX",
+    "zip": "78704",
+    "brand": "Great Value",
+    "price": 2.98,
+    "count": 18,
+    "purchased": true,
+    "observedAt": "2026-07-23"
+  },
+  {
+    "chainName": "Publix",
+    "address": "1100 S Miami Ave",
+    "city": "Miami",
+    "stateCode": "FL",
+    "zip": "33130",
+    "brand": "Publix",
+    "price": 4.29,
+    "count": 18,
+    "isCageFree": true,
+    "purchased": true,
+    "observedAt": "2026-07-23"
+  }
+]

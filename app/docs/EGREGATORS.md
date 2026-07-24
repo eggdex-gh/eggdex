@@ -2,7 +2,7 @@
 
 EggDex does not require accounts. Data trust is based on provenance:
 
-1. **Verified** — seeded by the project maintainer
+1. **Verified** — seeded by the project maintainer (curated JSON batches; see [SEEDING.md](./SEEDING.md))
 2. **Eggregator** — submitted with a personal invite code
 3. **Unverified** — open public submissions (always labeled)
 

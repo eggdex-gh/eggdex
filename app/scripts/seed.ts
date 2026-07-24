@@ -5,6 +5,9 @@
  *   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npx tsx scripts/seed.ts [path/to/seed.json]
  *
  * If no file is given, seeds built-in sample data as trust=verified.
+ * Re-running the same batch is safe: same-day / same-price product rows are skipped.
+ *
+ * Lat/lng are optional when zip_centroids are seeded (`npm run seed:zips`).
  */
 import { createClient } from '@supabase/supabase-js'
 import { readFileSync } from 'node:fs'
@@ -24,19 +27,23 @@ if (!url || !key) {
 
 const supabase = createClient(url, key, { auth: { persistSession: false } })
 
+type EggSize = 'S' | 'M' | 'L' | 'XL'
+type EggColor = 'white' | 'brown'
+
 interface SeedRow {
   chainName: string
   address?: string
   city?: string
   stateCode: string
   zip: string
-  lat: number
-  lng: number
+  /** Optional when zip_centroids are loaded; required if ZIP is unknown. */
+  lat?: number
+  lng?: number
   brand: string
   price: number
   count: number
-  size?: 'S' | 'M' | 'L' | 'XL'
-  color?: 'white' | 'brown'
+  size?: EggSize
+  color?: EggColor
   isOrganic?: boolean
   isCageFree?: boolean
   isFreeRange?: boolean
@@ -44,6 +51,31 @@ interface SeedRow {
   purchased?: boolean
   observedAt?: string
 }
+
+interface ResolvedRow {
+  chainName: string
+  address: string | null
+  city: string | null
+  stateCode: string
+  zip: string
+  lat: number
+  lng: number
+  brand: string
+  price: number
+  count: number
+  size: EggSize
+  color: EggColor
+  isOrganic: boolean
+  isCageFree: boolean
+  isFreeRange: boolean
+  isPastureRaised: boolean
+  purchased: boolean
+  observedAt: string
+  observedDay: string
+}
+
+const SIZES = new Set<EggSize>(['S', 'M', 'L', 'XL'])
+const COLORS = new Set<EggColor>(['white', 'brown'])
 
 const DEFAULT_SEED: SeedRow[] = [
   {
@@ -199,6 +231,61 @@ const CHAINS = [
   'Other',
 ]
 
+function utcDay(iso: string): string {
+  return iso.slice(0, 10)
+}
+
+function validateRaw(row: SeedRow, index: number): string | null {
+  const label = `row ${index + 1}`
+  const chainName = (row.chainName ?? '').trim()
+  const brand = (row.brand ?? '').trim()
+  const stateCode = (row.stateCode ?? '').trim().toUpperCase()
+  const zip = String(row.zip ?? '').trim()
+  const price = Number(row.price)
+  const count = Number(row.count)
+
+  if (!chainName || !brand) return `${label}: chainName and brand are required`
+  if (!/^[A-Z]{2}$/.test(stateCode)) return `${label}: stateCode must be 2-letter (e.g. WA)`
+  if (!/^\d{5}$/.test(zip)) return `${label}: zip must be 5 digits`
+  if (!Number.isFinite(price) || price < 0 || price > 200) return `${label}: price must be 0–200`
+  if (!Number.isInteger(count) || count < 1 || count > 120) return `${label}: count must be integer 1–120`
+  if (row.size != null && !SIZES.has(row.size)) return `${label}: size must be S|M|L|XL`
+  if (row.color != null && !COLORS.has(row.color)) return `${label}: color must be white|brown`
+  if (row.observedAt != null && Number.isNaN(Date.parse(row.observedAt))) {
+    return `${label}: observedAt must be a valid ISO date/time`
+  }
+  if (row.lat != null && !Number.isFinite(Number(row.lat))) return `${label}: lat must be a number`
+  if (row.lng != null && !Number.isFinite(Number(row.lng))) return `${label}: lng must be a number`
+  return null
+}
+
+async function resolveCoords(
+  zip: string,
+  lat: number | undefined,
+  lng: number | undefined,
+  city: string | undefined,
+): Promise<{ lat: number; lng: number; city: string | null } | null> {
+  const hasLat = lat != null && Number.isFinite(lat)
+  const hasLng = lng != null && Number.isFinite(lng)
+  if (hasLat && hasLng) {
+    return { lat: lat as number, lng: lng as number, city: city?.trim() || null }
+  }
+
+  const { data: zipRow, error } = await supabase.rpc('lookup_zip', { p_zip: zip })
+  if (error) {
+    console.error(`lookup_zip failed for ${zip}`, error)
+    return null
+  }
+  const hit = Array.isArray(zipRow) ? zipRow[0] : null
+  if (!hit?.lat || !hit?.lng) return null
+
+  return {
+    lat: hit.lat,
+    lng: hit.lng,
+    city: city?.trim() || hit.city || null,
+  }
+}
+
 async function upsertLookups() {
   await supabase.from('brands').upsert(
     BRANDS.map((name) => ({ name })),
@@ -210,13 +297,16 @@ async function upsertLookups() {
   )
 }
 
-async function upsertZips(rows: SeedRow[]) {
-  const zips = new Map<string, SeedRow>()
-  for (const r of rows) zips.set(r.zip, r)
+/** Only upsert centroids when the batch provides explicit lat/lng. */
+async function upsertZipsFromCoords(rows: ResolvedRow[]) {
+  const zips = new Map<string, ResolvedRow>()
+  for (const r of rows) {
+    if (!zips.has(r.zip)) zips.set(r.zip, r)
+  }
   for (const r of zips.values()) {
     const { error } = await supabase.rpc('upsert_zip_centroid', {
       p_zip: r.zip,
-      p_city: r.city ?? null,
+      p_city: r.city,
       p_state: r.stateCode,
       p_lng: r.lng,
       p_lat: r.lat,
@@ -225,7 +315,40 @@ async function upsertZips(rows: SeedRow[]) {
   }
 }
 
-async function seedObservations(rows: SeedRow[]) {
+async function findDuplicate(storeId: string, r: ResolvedRow): Promise<boolean> {
+  const dayStart = `${r.observedDay}T00:00:00.000Z`
+  const dayEnd = `${r.observedDay}T23:59:59.999Z`
+
+  const { data, error } = await supabase
+    .from('price_observations')
+    .select('id')
+    .eq('store_location_id', storeId)
+    .eq('brand', r.brand)
+    .eq('count', r.count)
+    .eq('size', r.size)
+    .eq('color', r.color)
+    .eq('is_organic', r.isOrganic)
+    .eq('is_cage_free', r.isCageFree)
+    .eq('is_free_range', r.isFreeRange)
+    .eq('is_pasture_raised', r.isPastureRaised)
+    .eq('price', r.price)
+    .eq('source', 'seed')
+    .gte('observed_at', dayStart)
+    .lte('observed_at', dayEnd)
+    .limit(1)
+
+  if (error) {
+    console.error('dedupe lookup failed', error)
+    return false
+  }
+  return (data?.length ?? 0) > 0
+}
+
+async function seedObservations(rows: ResolvedRow[]) {
+  let inserted = 0
+  let skipped = 0
+  let failed = 0
+
   for (const r of rows) {
     const { data: chain } = await supabase
       .from('store_chains')
@@ -235,8 +358,8 @@ async function seedObservations(rows: SeedRow[]) {
 
     const { data: storeId, error: storeErr } = await supabase.rpc('upsert_store_location', {
       p_chain_name: r.chainName,
-      p_address: r.address ?? null,
-      p_city: r.city ?? null,
+      p_address: r.address,
+      p_city: r.city,
       p_state: r.stateCode,
       p_zip: r.zip,
       p_lng: r.lng,
@@ -245,7 +368,14 @@ async function seedObservations(rows: SeedRow[]) {
     })
 
     if (storeErr || !storeId) {
-      console.error('store upsert failed', storeErr)
+      console.error(`✗ store upsert failed ${r.chainName} ${r.zip}`, storeErr)
+      failed++
+      continue
+    }
+
+    if (await findDuplicate(storeId as string, r)) {
+      console.log(`↷ skip ${r.chainName} ${r.zip} ${r.brand} $${r.price} (${r.observedDay})`)
+      skipped++
       continue
     }
 
@@ -256,36 +386,120 @@ async function seedObservations(rows: SeedRow[]) {
       price: r.price,
       count: r.count,
       unit_cost: unitCost,
-      size: r.size ?? 'L',
-      color: r.color ?? 'white',
-      is_organic: r.isOrganic ?? false,
-      is_cage_free: r.isCageFree ?? false,
-      is_free_range: r.isFreeRange ?? false,
-      is_pasture_raised: r.isPastureRaised ?? false,
-      purchased: r.purchased ?? false,
-      observed_at: r.observedAt ?? new Date().toISOString(),
+      size: r.size,
+      color: r.color,
+      is_organic: r.isOrganic,
+      is_cage_free: r.isCageFree,
+      is_free_range: r.isFreeRange,
+      is_pasture_raised: r.isPastureRaised,
+      purchased: r.purchased,
+      observed_at: r.observedAt,
       source: 'seed',
       trust: 'verified',
       submitter_label: 'EggDex',
     })
 
-    if (obsErr) console.error('observation insert failed', obsErr)
-    else console.log(`✓ ${r.chainName} ${r.zip} — $${unitCost}/egg`)
+    if (obsErr) {
+      console.error(`✗ observation insert failed ${r.chainName} ${r.zip}`, obsErr)
+      failed++
+    } else {
+      console.log(`✓ ${r.chainName} ${r.zip} — $${unitCost}/egg`)
+      inserted++
+    }
   }
+
+  return { inserted, skipped, failed }
+}
+
+async function prepareRows(
+  raw: SeedRow[],
+): Promise<{ resolved: ResolvedRow[]; withExplicitCoords: ResolvedRow[]; failed: number }> {
+  const resolved: ResolvedRow[] = []
+  const withExplicitCoords: ResolvedRow[] = []
+  let failed = 0
+
+  for (let i = 0; i < raw.length; i++) {
+    const row = raw[i]
+    const err = validateRaw(row, i)
+    if (err) {
+      console.error(`✗ ${err}`)
+      failed++
+      continue
+    }
+
+    const stateCode = row.stateCode.trim().toUpperCase()
+    const zip = String(row.zip).trim()
+    const latNum = row.lat != null ? Number(row.lat) : undefined
+    const lngNum = row.lng != null ? Number(row.lng) : undefined
+    const hadExplicitCoords =
+      latNum != null && Number.isFinite(latNum) && lngNum != null && Number.isFinite(lngNum)
+
+    const coords = await resolveCoords(zip, latNum, lngNum, row.city)
+
+    if (!coords) {
+      console.error(
+        `✗ row ${i + 1}: no lat/lng and ZIP ${zip} not found in zip_centroids (run npm run seed:zips)`,
+      )
+      failed++
+      continue
+    }
+
+    const observedAt = row.observedAt ? new Date(row.observedAt).toISOString() : new Date().toISOString()
+    const size: EggSize = row.size && SIZES.has(row.size) ? row.size : 'L'
+    const color: EggColor = row.color && COLORS.has(row.color) ? row.color : 'white'
+
+    const resolvedRow: ResolvedRow = {
+      chainName: row.chainName.trim(),
+      address: row.address?.trim() || null,
+      city: coords.city,
+      stateCode,
+      zip,
+      lat: coords.lat,
+      lng: coords.lng,
+      brand: row.brand.trim(),
+      price: Number(row.price),
+      count: Number(row.count),
+      size,
+      color,
+      isOrganic: row.isOrganic ?? false,
+      isCageFree: row.isCageFree ?? false,
+      isFreeRange: row.isFreeRange ?? false,
+      isPastureRaised: row.isPastureRaised ?? false,
+      purchased: row.purchased ?? false,
+      observedAt,
+      observedDay: utcDay(observedAt),
+    }
+
+    resolved.push(resolvedRow)
+    if (hadExplicitCoords) withExplicitCoords.push(resolvedRow)
+  }
+
+  return { resolved, withExplicitCoords, failed }
 }
 
 async function main() {
   const fileArg = process.argv[2]
-  let rows = DEFAULT_SEED
+  let rows: SeedRow[] = DEFAULT_SEED
   if (fileArg) {
-    rows = JSON.parse(readFileSync(resolve(fileArg), 'utf8')) as SeedRow[]
+    const parsed = JSON.parse(readFileSync(resolve(fileArg), 'utf8'))
+    if (!Array.isArray(parsed)) {
+      console.error('Seed file must be a JSON array of observations.')
+      process.exit(1)
+    }
+    rows = parsed as SeedRow[]
   }
 
-  console.log(`Seeding ${rows.length} observations…`)
+  console.log(`Preparing ${rows.length} observations…`)
   await upsertLookups()
-  await upsertZips(rows)
-  await seedObservations(rows)
-  console.log('Done.')
+
+  const { resolved, withExplicitCoords, failed: prepareFailed } = await prepareRows(rows)
+  await upsertZipsFromCoords(withExplicitCoords)
+
+  const { inserted, skipped, failed: seedFailed } = await seedObservations(resolved)
+  const failed = prepareFailed + seedFailed
+
+  console.log(`Done. inserted=${inserted} skipped=${skipped} failed=${failed}`)
+  if (failed > 0) process.exitCode = 1
 }
 
 main().catch((e) => {

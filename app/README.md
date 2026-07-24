@@ -42,8 +42,11 @@ cp .env.example .env.local
 ```bash
 npm run seed:zips
 npm run seed
-# or: npm run seed -- ./scripts/sample-seed.json
+# or curated batch:
+npm run seed -- ./data/eggregators/2026-07-23.json
 ```
+
+See [`docs/SEEDING.md`](docs/SEEDING.md) for the Eggregator JSON format and periodic reimport workflow.
 
 7. Mint an eggregator code:
 
@@ -58,10 +61,12 @@ npm run invite -- create --label "Alice" --max-uses 50
 | `npm run dev` | Local Vite app |
 | `npm run build` | Production build |
 | `npm run seed:zips` | Load all US ZIP centroids from GeoNames into `zip_centroids` |
-| `npm run seed` | Insert verified observations (service role) |
+| `npm run seed` | Insert verified observations from built-in sample or a JSON batch (service role; day-level dedupe) |
 | `npm run invite` | Create / list / deactivate invite codes |
 
 ZIP resolution uses the seeded `zip_centroids` table only (no third-party geocode APIs at submit time). Re-run `seed:zips` to refresh from GeoNames.
+
+Curated price batches live in [`data/eggregators/`](data/eggregators/). Do not scrape retailers — see [`docs/SEEDING.md`](docs/SEEDING.md).
 
 ## Trust model
 
@@ -78,4 +83,4 @@ No user accounts required to browse or submit.
 - Frontend: static build to Vercel/Netlify (`npm run build` → `dist/`)
 - Backend: Supabase (DB + `submit-price` function)
 
-See [`docs/EGREGATORS.md`](docs/EGREGATORS.md) for the invite workflow.
+See [`docs/SEEDING.md`](docs/SEEDING.md) for verified batch imports and [`docs/EGREGATORS.md`](docs/EGREGATORS.md) for the invite workflow.

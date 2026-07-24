@@ -5,13 +5,12 @@
     "city": "Seattle",
     "stateCode": "WA",
     "zip": "98108",
-    "lat": 47.563,
-    "lng": -122.328,
     "brand": "Kirkland Signature",
     "price": 7.99,
     "count": 24,
     "isCageFree": true,
-    "purchased": true
+    "purchased": true,
+    "observedAt": "2026-07-23"
   },
   {
     "chainName": "Whole Foods",
@@ -29,6 +28,7 @@
     "isCageFree": true,
     "isFreeRange": true,
     "isPastureRaised": true,
-    "purchased": false
+    "purchased": false,
+    "observedAt": "2026-07-23"
   }
 ]
