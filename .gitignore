@@ -1,0 +1,59 @@
+# Ignore all .log files
+*.log
+
+# Ignore node_modules directory
+node_modules/
+
+# Ignore environment files
+.env
+
+# Ignore any file with a .tmp extension
+*.tmp
+
+# Ignore files in the build/ directory
+build/
+
+
+*.pem
+*.csr
+# Ignore IDE and editor files
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+
+# Ignore OS generated files
+.DS_Store
+Thumbs.db
+
+# Ignore npm debug log
+npm-debug.log*
+
+# Ignore yarn integrity file
+.yarn-integrity
+
+# Ignore coverage directory
+coverage/
+
+# Ignore production build files
+dist/
+
+# Ignore .env.local files
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Ignore package-lock.json for projects using npm
+package-lock.json
+
+# Ignore yarn.lock for projects using Yarn
+yarn.lock
+
+# Ignore any files in the uploads directory
+uploads/*
+
+# Ignore MongoDB data directory
+data/db/
+
+notes.MD

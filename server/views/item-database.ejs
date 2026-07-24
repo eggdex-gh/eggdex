@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Item Database</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f4f4f4;
+        }
+        header {
+            background-color: #35424a;
+            color: #ffffff;
+            padding: 20px 0;
+            text-align: center;
+        }
+        nav {
+            margin: 15px;
+            text-align: center;
+        }
+        nav a {
+            margin: 0 15px;
+            color: #35424a;
+            text-decoration: none;
+            font-size: 18px;
+        }
+        nav a:hover {
+            color: #e8491d;
+        }
+        .container {
+            padding: 30px;
+            text-align: center;
+        }
+        table {
+            width: 80%;
+            margin: 20px auto;
+            border-collapse: collapse;
+        }
+        th, td {
+            padding: 10px;
+            border: 1px solid #ddd;
+            text-align: left;
+        }
+        th {
+            background-color: #35424a;
+            color: white;
+        }
+        tr:nth-child(even) {
+            background-color: #f2f2f2;
+        }
+        .btn {
+            margin: 10px;
+            padding: 10px 20px;
+            background-color: #35424a;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+        .btn:hover {
+            background-color: #e8491d;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Item Database</h1>
+    </header>
+
+    <nav>
+        <a href="/">Home</a>
+        <a href="/item-entry">Item Entry</a>
+        <a href="/item-database">Item Database</a>
+        <a href="/item-live-graph">Live Graph</a>
+    </nav>
+
+    <div class="container">
+        <h2>Items List</h2>
+        <button id="queryButton" class="btn">Query</button>
+        <table id="itemsTable" style="display: none;">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Price</th>
+                    <th>Size</th>
+                    <th>Brand</th>
+                    <th>Unit Cost</th>
+                    <th>Count</th>
+                    <th>Raw Text</th>
+                    <th>Store Name</th>
+                    <th>State Code</th>
+                    <th>Zip Code</th>
+                    <th>Is Cage Free</th>
+                    <th>Is Organic</th>
+                    <th>Is Free Range</th>
+                    <th>User</th>
+                    <th>Verified User</th>
+                    <th>Purchased</th>
+                    <th>Date</th>
+                </tr>
+            </thead>
+            <tbody id="itemsBody">
+                <!-- Items will be dynamically inserted here -->
+            </tbody>
+        </table>
+    </div>
+
+    <footer>
+        <p>&copy; 2023 Item Analyzer</p>
+    </footer>
+
+    <!-- jQuery for AJAX handling -->
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
+    <script>
+        $(document).ready(function() {
+            $('#queryButton').on('click', function() {
+                $.ajax({
+                    url: '/get-items', // Endpoint to fetch items
+                    method: 'GET',
+                    success: function(items) {
+                        console.log('Items received:', items); // Log the items to check their structure
+                        const itemsBody = $('#itemsBody');
+                        itemsBody.empty(); // Clear existing items
+
+                        // Check if items is an array
+                        if (Array.isArray(items)) {
+                            const rows = items.map(item => {
+                                // Access the new item structure directly
+                                return `
+                                    <tr>
+                                        <td>${item.name}</td>
+                                        <td>${item.price}</td>
+                                        <td>${item.size || ''}</td> <!-- Simplified size check -->
+                                        <td>${item.brand}</td>
+                                        <td>${item.unitCost}</td>
+                                        <td>${item.count}</td>
+                                        <td>${item.raw}</td>
+                                        <td>${item.storeName}</td>
+                                        <td>${item.stateCode}</td>
+                                        <td>${item.zipCode}</td>
+                                        <td>${item.isCageFree}</td>
+                                        <td>${item.isOrganic}</td>
+                                        <td>${item.isFreeRange}</td>
+                                        <td>${item.user}</td>
+                                        <td>${item.verifiedUser}</td>
+                                        <td>${item.purchased}</td>
+                                        <td>${new Date(item.createdAt).toLocaleString()}</td> <!-- Format the date -->
+                                    </tr>
+                                `;
+                            }).join('');
+
+                            itemsBody.append(rows); // Append the rows to the table body
+                            $('#itemsTable').show(); // Show the table
+                        } else {
+                            console.error('Expected items to be an array, but got:', items);
+                            itemsBody.append('<tr><td colspan="6">No items found.</td></tr>'); // Adjusted colspan to match the number of columns
+                        }
+                    },
+                    error: function() {
+                        alert('Failed to fetch items.');
+                    }
+                });
+            });
+        });
+    </script>
+</body>
+</html>
