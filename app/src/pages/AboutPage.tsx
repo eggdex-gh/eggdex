@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+
 export function AboutPage() {
   return (
     <div className="h-full overflow-y-auto">
@@ -20,7 +22,11 @@ export function AboutPage() {
 
         <div className="mt-10 space-y-6">
           <section>
-            <h2 className="font-display text-xl font-semibold">Map</h2>
+            <h2 className="font-display text-xl font-semibold">
+              <Link to="/" className="text-ink underline decoration-eggregator/50 underline-offset-4 hover:text-eggregator hover:decoration-eggregator">
+                Map
+              </Link>
+            </h2>
             <p className="mt-1 text-sm text-ink-muted">
               Pan and zoom the USA. Store pins show latest prices by brand, pack size, and farming
               attributes. Filter by organic, cage-free, and more. Verified and eggregator data show
@@ -28,14 +34,22 @@ export function AboutPage() {
             </p>
           </section>
           <section>
-            <h2 className="font-display text-xl font-semibold">Egg Debt Clock</h2>
+            <h2 className="font-display text-xl font-semibold">
+              <Link to="/debt-clock" className="text-ink underline decoration-eggregator/50 underline-offset-4 hover:text-eggregator hover:decoration-eggregator">
+                Egg Debt Clock
+              </Link>
+            </h2>
             <p className="mt-1 text-sm text-ink-muted">
               As we all know, money isnt real.  I prefer to view the U.S. debt clock denominated in eggs: national debt divided by EggDex&apos;s trusted
               average unit cost. The golden yolky standard.How many trillion eggs deep are we?
             </p>
           </section>
           <section>
-            <h2 className="font-display text-xl font-semibold">Submit</h2>
+            <h2 className="font-display text-xl font-semibold">
+              <Link to="/submit" className="text-ink underline decoration-eggregator/50 underline-offset-4 hover:text-eggregator hover:decoration-eggregator">
+                Submit
+              </Link>
+            </h2>
             <p className="mt-1 text-sm text-ink-muted">
               No login. Drop a price in about a minute. Anonymous submissions are marked{' '}
               <strong>Unverified</strong>. If you have an eggregator code, your submissions are
@@ -63,18 +77,6 @@ export function AboutPage() {
           <p className="mt-4 text-sm font-medium text-eggregator">
             Use subject &quot;Eggregator&quot; and include a short note about why you care.
           </p>
-        </section>
-
-        <section className="mt-10">
-          <h2 className="font-display text-xl font-semibold">Roadmap</h2>
-          <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-ink-muted">
-            <li className="line-through">State / ZIP filters</li>
-            <li className="line-through">USA map with neighborhood zoom</li>
-            <li className="line-through">Auth-light eggregator codes (no full accounts)</li>
-            <li>Distance-from-me filter (geolocation)</li>
-            <li>Automated seed pulls for targeted chains</li>
-            <li>Optional receipt photo for eggregators</li>
-          </ol>
         </section>
 
         <p className="mt-12 text-center text-xs text-ink-muted">

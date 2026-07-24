@@ -15,6 +15,9 @@ dist-ssr
 .env.*
 !.env.example
 
+# GeoNames ZIP cache from seed:zips
+scripts/.cache/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

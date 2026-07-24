@@ -355,6 +355,15 @@ BEGIN
     INSERT INTO store_locations (chain_id, chain_name, address, city, state_code, zip, geom)
     VALUES (p_chain_id, p_chain_name, p_address, p_city, p_state, p_zip, geography_point(p_lng, p_lat))
     RETURNING id INTO store_id;
+  ELSE
+    UPDATE store_locations
+    SET
+      city = COALESCE(p_city, city),
+      state_code = p_state,
+      geom = geography_point(p_lng, p_lat),
+      chain_id = COALESCE(p_chain_id, chain_id),
+      updated_at = NOW()
+    WHERE id = store_id;
   END IF;
 
   RETURN store_id;

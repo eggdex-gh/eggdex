@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import * as maplibregl from 'maplibre-gl'
 import type { FeatureCollection, Point } from 'geojson'
 import type { MapFilters, PriceObservation } from '../types/eggdex'
@@ -57,13 +58,33 @@ export function EggMap() {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MaplibreMap | null>(null)
   const observationsRef = useRef<PriceObservation[]>([])
-  const [filters, setFilters] = useState<MapFilters>(defaultFilters)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const pendingFlyRef = useRef<{ lat: number; lng: number } | null>(null)
+  const didConsumeParams = useRef(false)
+
+  const [filters, setFilters] = useState<MapFilters>(() => ({
+    ...defaultFilters,
+    includeUnverified: searchParams.get('unverified') === '1',
+  }))
   const [selected, setSelected] = useState<PriceObservation | null>(null)
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(false)
   const [count, setCount] = useState(0)
   const filtersRef = useRef(filters)
   filtersRef.current = filters
+
+  useEffect(() => {
+    if (didConsumeParams.current) return
+    didConsumeParams.current = true
+    const lat = parseFloat(searchParams.get('lat') || '')
+    const lng = parseFloat(searchParams.get('lng') || '')
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      pendingFlyRef.current = { lat, lng }
+    }
+    if (searchParams.has('unverified') || searchParams.has('lat') || searchParams.has('lng')) {
+      setSearchParams({}, { replace: true })
+    }
+  }, [searchParams, setSearchParams])
 
   const loadBbox = async (map: MaplibreMap) => {
     const b = map.getBounds()
@@ -176,7 +197,14 @@ export function EggMap() {
         },
       })
 
-      void loadBbox(map)
+      void (async () => {
+        const pending = pendingFlyRef.current
+        pendingFlyRef.current = null
+        if (pending) {
+          map.jumpTo({ center: [pending.lng, pending.lat], zoom: 11 })
+        }
+        await loadBbox(map)
+      })()
     })
 
     map.on('moveend', () => {

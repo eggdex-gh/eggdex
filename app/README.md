@@ -37,9 +37,10 @@ cp .env.example .env.local
 # fill VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
 ```
 
-6. Seed verified data:
+6. Seed US ZIP centroids (required for submit + map ZIP search), then verified prices:
 
 ```bash
+npm run seed:zips
 npm run seed
 # or: npm run seed -- ./scripts/sample-seed.json
 ```
@@ -56,8 +57,11 @@ npm run invite -- create --label "Alice" --max-uses 50
 |---------|---------|
 | `npm run dev` | Local Vite app |
 | `npm run build` | Production build |
+| `npm run seed:zips` | Load all US ZIP centroids from GeoNames into `zip_centroids` |
 | `npm run seed` | Insert verified observations (service role) |
 | `npm run invite` | Create / list / deactivate invite codes |
+
+ZIP resolution uses the seeded `zip_centroids` table only (no third-party geocode APIs at submit time). Re-run `seed:zips` to refresh from GeoNames.
 
 ## Trust model
 

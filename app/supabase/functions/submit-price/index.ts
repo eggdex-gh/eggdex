@@ -142,22 +142,24 @@ Deno.serve(async (req) => {
     inviteId = invite.id
   }
 
-  // Resolve coordinates: payload → zip centroid → rough state fallback
-  let lat = body.lat
-  let lng = body.lng
+  // Resolve coordinates: client payload → zip_centroids (GeoNames-seeded)
+  let lat = typeof body.lat === 'number' && Number.isFinite(body.lat) ? body.lat : null
+  let lng = typeof body.lng === 'number' && Number.isFinite(body.lng) ? body.lng : null
+  let resolvedCity = body.city?.trim() || null
 
   if (lat == null || lng == null) {
     const { data: zipRow } = await supabase.rpc('lookup_zip', { p_zip: zip })
     if (zipRow?.[0]) {
       lat = zipRow[0].lat
       lng = zipRow[0].lng
+      if (!resolvedCity && zipRow[0].city) resolvedCity = zipRow[0].city
     }
   }
 
-  if (lat == null || lng == null) {
-    // Contiguous US centroid fallback so inserts never fail for unknown zips
-    lat = 39.8283
-    lng = -98.5795
+  if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return json(400, {
+      error: 'Unknown ZIP code. Use a valid 5-digit US ZIP.',
+    })
   }
 
   const { data: chain } = await supabase
@@ -170,7 +172,7 @@ Deno.serve(async (req) => {
   const { data: storeId, error: storeErr } = await supabase.rpc('upsert_store_location', {
     p_chain_name: chainName,
     p_address: body.address ?? null,
-    p_city: body.city ?? null,
+    p_city: resolvedCity,
     p_state: stateCode,
     p_zip: zip,
     p_lng: lng,

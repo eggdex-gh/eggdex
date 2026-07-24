@@ -1,6 +1,6 @@
 import type { MapFilters, PriceObservation, AvgUnitCost, DailyAvg } from '../types/eggdex'
 import { isSupabaseConfigured, supabase } from './supabase'
-import { DEMO_OBSERVATIONS, DEMO_AVG_UNIT_COST, DEMO_DAILY_AVG } from '../data/demo'
+import { DEMO_OBSERVATIONS, DEMO_AVG_UNIT_COST, DEMO_DAILY_AVG, DEMO_ZIP_CENTROIDS } from '../data/demo'
 
 function inBbox(
   obs: PriceObservation,
@@ -72,7 +72,19 @@ export async function lookupZip(zip: string): Promise<{
   lat: number
   lng: number
 } | null> {
+  if (!/^\d{5}$/.test(zip)) return null
+
   if (!isSupabaseConfigured || !supabase) {
+    const demo = DEMO_ZIP_CENTROIDS[zip]
+    if (demo) {
+      return {
+        zip,
+        city: demo.city,
+        state_code: demo.state,
+        lat: demo.lat,
+        lng: demo.lng,
+      }
+    }
     const match = DEMO_OBSERVATIONS.find((o) => o.zip === zip)
     if (!match) return null
     return {

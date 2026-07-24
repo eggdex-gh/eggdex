@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { DEFAULT_BRANDS, DEFAULT_CHAINS, DEMO_ZIP_CENTROIDS } from '../data/demo'
+import { DEFAULT_BRANDS, DEFAULT_CHAINS } from '../data/demo'
 import { fetchBrands, fetchStoreChains, lookupZip } from '../lib/api'
 import { submitPrice } from '../lib/submit'
 import type { EggColor, EggSize } from '../types/eggdex'
@@ -72,21 +72,16 @@ export function SubmitPage() {
     }
     setZipError('')
     const hit = await lookupZip(z)
-    const demo = DEMO_ZIP_CENTROIDS[z]
     if (hit) {
       setLat(hit.lat)
       setLng(hit.lng)
       if (hit.city) setCity(hit.city)
       setStateCode(hit.state_code)
-    } else if (demo) {
-      setLat(demo.lat)
-      setLng(demo.lng)
-      setCity(demo.city)
-      setStateCode(demo.state)
-    } else {
-      setLat(undefined)
-      setLng(undefined)
+      return
     }
+    setLat(undefined)
+    setLng(undefined)
+    setZipError('Unknown ZIP — use a valid 5-digit US ZIP')
   }
 
   const onSubmit = async (e: React.FormEvent) => {
@@ -98,6 +93,27 @@ export function SubmitPage() {
     if (!chainName || !brand || !price) {
       setStatus('error')
       setMessage('Store, brand, and price are required.')
+      return
+    }
+
+    let submitLat = lat
+    let submitLng = lng
+    if (submitLat == null || submitLng == null) {
+      const hit = await lookupZip(zip)
+      if (hit) {
+        submitLat = hit.lat
+        submitLng = hit.lng
+        setLat(hit.lat)
+        setLng(hit.lng)
+        if (hit.city) setCity(hit.city)
+        setStateCode(hit.state_code)
+      }
+    }
+
+    if (submitLat == null || submitLng == null) {
+      setStatus('error')
+      setMessage('Unknown ZIP code. Use a valid 5-digit US ZIP.')
+      setZipError('Unknown ZIP — use a valid 5-digit US ZIP')
       return
     }
 
@@ -134,8 +150,8 @@ export function SubmitPage() {
       purchased,
       submitterLabel: submitterLabel || undefined,
       inviteCode: inviteCode || undefined,
-      lat,
-      lng,
+      lat: submitLat,
+      lng: submitLng,
     })
 
     if (!result.ok) {
@@ -146,7 +162,14 @@ export function SubmitPage() {
 
     setStatus('ok')
     setMessage(result.message)
-    setTimeout(() => navigate('/'), 1800)
+    const flyLat = result.lat ?? submitLat
+    const flyLng = result.lng ?? submitLng
+    const params = new URLSearchParams({ unverified: '1' })
+    if (flyLat != null && flyLng != null) {
+      params.set('lat', String(flyLat))
+      params.set('lng', String(flyLng))
+    }
+    setTimeout(() => navigate(`/?${params.toString()}`), 1800)
   }
 
   return (
