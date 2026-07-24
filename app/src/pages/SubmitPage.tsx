@@ -476,7 +476,11 @@ export function SubmitPage() {
                 className="w-full rounded-xl bg-shell px-3 py-2.5 font-mono outline-none ring-1 ring-shell-dim focus:ring-2 focus:ring-eggregator"
               />
               <p className="mt-1 text-xs text-ink-muted">
-                Want one? Email Jake and say you actually care about this project — see{' '}
+                Want one? Email{' '}
+                <a href="mailto:support@eggdex.org?subject=Eggregator" className="text-eggregator underline">
+                  support@eggdex.org
+                </a>{' '}
+                — or see{' '}
                 <Link to="/about" className="text-eggregator underline">
                   About
                 </Link>

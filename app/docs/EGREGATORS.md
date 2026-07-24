@@ -8,7 +8,7 @@ EggDex does not require accounts. Data trust is based on provenance:
 
 ## How to request a code
 
-Email Jake with:
+Email [support@eggdex.org](mailto:support@eggdex.org?subject=Eggregator) with:
 
 - Subject: `Eggregator`
 - A short note that you care about the project

@@ -30,7 +30,7 @@ export function AboutPage() {
           <section>
             <h2 className="font-display text-xl font-semibold">Egg Debt Clock</h2>
             <p className="mt-1 text-sm text-ink-muted">
-              A playful take on the U.S. debt clock: national debt divided by EggDex&apos;s trusted
+              Money isnt real so i prefer to view the U.S. debt clock denominated in eggs: national debt divided by EggDex&apos;s trusted
               average unit cost. How many trillion eggs deep are we?
             </p>
           </section>
@@ -51,13 +51,17 @@ export function AboutPage() {
             project. Anyone can submit; those prices stay clearly marked unverified.
           </p>
           <p className="mt-3 text-sm leading-relaxed text-ink/80">
-            If you email Jake and attest that you actually care about this project—you&apos;ll shop
-            eggs, you&apos;ll report honestly, you won&apos;t spam garbage—you can get a personal{' '}
+            Email{' '}
+            <a href="mailto:support@eggdex.org?subject=Eggregator" className="font-medium text-eggregator underline">
+              support@eggdex.org
+            </a>{' '}
+            and attest that you actually care about this project—you&apos;ll shop eggs, you&apos;ll
+            report honestly, you won&apos;t spam garbage—and you can get a personal{' '}
             <strong>eggregator code</strong>. Use it on the submit form and your prices join the
             authorized eggregators (trusted for maps, trends, and the debt clock).
           </p>
           <p className="mt-4 text-sm font-medium text-eggregator">
-            Email with subject &quot;Eggregator&quot; and a short note about why you care.
+            Use subject &quot;Eggregator&quot; and include a short note about why you care.
           </p>
         </section>
 
