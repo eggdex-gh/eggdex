@@ -90,8 +90,15 @@ export function DebtClockPage() {
         </p>
 
         <div className="mt-12 rounded-3xl border border-white/10 bg-black/40 p-6 text-center shadow-2xl md:p-10">
-          <div className="mb-2 text-xs uppercase tracking-[0.2em] text-clock-muted">
-            National debt in eggs
+          <div className="mb-3 flex items-center justify-center gap-2 text-[10px] uppercase tracking-[0.2em] text-clock-muted">
+            <span>National debt in eggs</span>
+            <span className="rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[9px] font-semibold tracking-[0.2em] text-white/80">
+              {snap?.usedFallback
+                ? 'fallback estimate'
+                : snap?.rateFromApi
+                  ? 'live treasury rate'
+                  : 'treasury snapshot'}
+            </span>
           </div>
           <DigitStrip value={eggsNow != null ? formatEggsInteger(eggsNow) : '—'} />
           {eggsNow != null && (
@@ -99,6 +106,10 @@ export function DebtClockPage() {
               ≈ {formatTrillionApprox(eggsNow)} eggs
             </div>
           )}
+          <div className="mt-4 text-[11px] text-clock-muted">
+            Treasury {snap?.recordDate ?? '—'}
+            {lastPriceAt ? ` · EggDex avg updated ${new Date(lastPriceAt).toLocaleDateString()}` : ''}
+          </div>
           <div className="mt-6 grid gap-6 border-t border-white/10 pt-6 sm:grid-cols-3">
             <div>
               <div className="text-[10px] uppercase tracking-widest text-clock-muted">USD debt</div>
