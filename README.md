@@ -17,8 +17,6 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173
-
 Full setup (migrations, seed, eggregator invites): see [`app/README.md`](app/README.md).
 
 ## Deploy notes
