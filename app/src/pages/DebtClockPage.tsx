@@ -53,16 +53,17 @@ export function DebtClockPage() {
     })()
   }, [])
 
-  // Continuous accurate tick via rAF
+  // Slow the clock to a 1-second tick; the displayed value doesn't need frame-by-frame updates.
   useEffect(() => {
     if (!snap) return
-    let raf = 0
+
     const tick = () => {
       setDebtNow(computeDebtNow(snap))
-      raf = requestAnimationFrame(tick)
     }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+
+    tick()
+    const intervalId = window.setInterval(tick, 1000)
+    return () => window.clearInterval(intervalId)
   }, [snap])
 
   const eggsNow =
