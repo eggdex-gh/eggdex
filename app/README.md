@@ -19,8 +19,6 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173
-
 ## Connect Supabase
 
 1. Create a free Supabase project.
