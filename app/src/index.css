@@ -52,6 +52,120 @@
   }
 }
 
+/* Egg Debt Clock: digit-to-egg crack effect (450ms, keep in sync with CRACK_DURATION_MS) */
+.egg-meter-cell {
+  position: relative;
+  display: inline-block;
+}
+
+.egg-meter-char {
+  display: inline-block;
+}
+
+.egg-meter-char-cracking {
+  animation: egg-digit-hide 450ms linear both;
+}
+
+.egg-crack-holder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.egg-crack-svg {
+  height: 0.95em;
+  width: auto;
+  overflow: visible;
+  animation: egg-pop 450ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+}
+
+.egg-crack-shell {
+  fill: var(--color-shell);
+  stroke: var(--color-ink);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.egg-crack-top {
+  transform-box: fill-box;
+  transform-origin: 30% 90%;
+  animation: egg-split-top 450ms ease-in both;
+}
+
+.egg-crack-bottom {
+  transform-box: fill-box;
+  transform-origin: 50% 20%;
+  animation: egg-split-bottom 450ms ease-in both;
+}
+
+.egg-crack-yolk {
+  fill: var(--color-yolk);
+  stroke: var(--color-yolk-deep);
+  stroke-width: 1.5;
+  opacity: 0;
+  animation: egg-yolk-in 450ms linear both;
+}
+
+.egg-crack-line {
+  fill: none;
+  stroke: var(--color-ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  opacity: 0;
+  animation: egg-line-in 450ms linear both;
+}
+
+@keyframes egg-digit-hide {
+  0% { opacity: 1; }
+  12% { opacity: 0; }
+  88% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes egg-pop {
+  0% { opacity: 0; transform: scale(0.4); }
+  16% { opacity: 1; transform: scale(1.12); }
+  28% { transform: scale(1); }
+  82% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.85); }
+}
+
+@keyframes egg-line-in {
+  0%, 24% { opacity: 0; }
+  34% { opacity: 1; }
+  60% { opacity: 1; }
+  70%, 100% { opacity: 0; }
+}
+
+@keyframes egg-split-top {
+  0%, 45% { transform: none; }
+  70% { transform: translate(-1.5px, -4.5px) rotate(-16deg); }
+  100% { transform: translate(-2px, -5.5px) rotate(-18deg); }
+}
+
+@keyframes egg-split-bottom {
+  0%, 45% { transform: none; }
+  70%, 100% { transform: translate(1px, 1.2px) rotate(3deg); }
+}
+
+@keyframes egg-yolk-in {
+  0%, 48% { opacity: 0; }
+  62%, 100% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .egg-crack-holder {
+    display: none;
+  }
+
+  .egg-meter-char-cracking {
+    animation: none;
+  }
+}
+
 /* MapLibre popup polish */
 .maplibregl-popup-content {
   padding: 0 !important;
