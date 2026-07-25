@@ -8,7 +8,7 @@ export function AboutPage() {
 
         <div className="prose-egg mt-6 space-y-4 text-[15px] leading-relaxed text-ink/90">
           <p>
-            Hi, I&apos;m Jake. I eat a <em>lot</em> of eggs. Maybe not the most of anyone you know,
+            I eat a <em>lot</em> of eggs. Maybe not the most of anyone you know,
             but enough that I had to ask myself, &quot;What&apos;s my unit cost?&quot; Enough that
             I&apos;ve wondered how Gaston afforded his egg habit.
           </p>
