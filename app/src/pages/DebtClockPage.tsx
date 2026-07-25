@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { EggToss } from '../components/EggToss'
+import { TickerNumber } from '../components/TickerNumber'
 import { fetchTrustedAvgUnitCost } from '../lib/api'
 import {
   computeDebtNow,
@@ -8,10 +10,15 @@ import {
 
 const US_POPULATION = 340_000_000
 
-/** Must match the 450ms animation durations in index.css. */
-const CRACK_DURATION_MS = 450
-const CRACK_MIN_GAP_MS = 1600
-const CRACK_MAX_GAP_MS = 4200
+/** Must match --egg-crack-duration in index.css. */
+const CRACK_DURATION_MS = 1500
+/** A digit cracks open roughly every 5 seconds. */
+const CRACK_MIN_GAP_MS = 4200
+const CRACK_MAX_GAP_MS = 6000
+
+/** ~20fps keeps the low digits rolling continuously without a 1s stair-step. */
+const TICK_INTERVAL_MS = 50
+const REDUCED_MOTION_TICK_MS = 1000
 
 function formatUsd(n: number): string {
   return `$${Math.floor(n).toLocaleString('en-US')}`
@@ -48,64 +55,6 @@ function pickCrackTarget(meters: MeterEntry[]): CrackTarget | null {
   return { meterId: meter.id, charIndex }
 }
 
-function EggCrackGlyph() {
-  return (
-    <svg className="egg-crack-svg" viewBox="0 0 32 40" aria-hidden="true" focusable="false">
-      <path
-        className="egg-crack-shell egg-crack-bottom"
-        d="M4 21 L8 19 L12 23 L16 19 L20 23 L24 19 L28 21 C28.7 23 29 25.1 29 27 C29 33.6 23.4 38 16 38 C8.6 38 3 33.6 3 27 C3 25.1 3.3 23 4 21 Z"
-      />
-      <circle className="egg-crack-yolk" cx="16" cy="20.5" r="5.5" />
-      <path
-        className="egg-crack-shell egg-crack-top"
-        d="M4 21 L8 19 L12 23 L16 19 L20 23 L24 19 L28 21 C27.3 11.4 22.6 3 16 3 C9.4 3 4.7 11.4 4 21 Z"
-      />
-      <polyline
-        className="egg-crack-line"
-        points="4 21 8 19 12 23 16 19 20 23 24 19 28 21"
-      />
-    </svg>
-  )
-}
-
-interface MeterValueProps {
-  meterId: string
-  value: string
-  crack: CrackTarget | null
-  className?: string
-  style?: CSSProperties
-}
-
-/** Renders a formatted number as per-character cells so a single digit can crack into an egg. */
-function MeterValue({ meterId, value, crack, className, style }: MeterValueProps) {
-  return (
-    <span className={className} style={style} aria-label={value}>
-      <span aria-hidden="true">
-        {[...value].map((ch, i) => {
-          const cracking =
-            crack != null && crack.meterId === meterId && crack.charIndex === i
-          return (
-            <span key={i} className="egg-meter-cell">
-              <span
-                className={
-                  cracking ? 'egg-meter-char egg-meter-char-cracking' : 'egg-meter-char'
-                }
-              >
-                {ch}
-              </span>
-              {cracking && (
-                <span className="egg-crack-holder">
-                  <EggCrackGlyph />
-                </span>
-              )}
-            </span>
-          )
-        })}
-      </span>
-    </span>
-  )
-}
-
 export function DebtClockPage() {
   const [snap, setSnap] = useState<DebtSnapshot | null>(null)
   const [avgEgg, setAvgEgg] = useState<number | null>(null)
@@ -113,33 +62,50 @@ export function DebtClockPage() {
   const [lastPriceAt, setLastPriceAt] = useState<string | null>(null)
   const [debtNow, setDebtNow] = useState<number | null>(null)
   const [crack, setCrack] = useState<CrackTarget | null>(null)
+  const cardRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     void (async () => {
-      const [debtSnap, avg] = await Promise.all([
-        fetchDebtSnapshot(),
-        fetchTrustedAvgUnitCost(),
-      ])
-      setSnap(debtSnap)
-      setAvgEgg(Number(avg.avg_unit_cost))
-      setSampleCount(avg.sample_count)
-      setLastPriceAt(avg.last_observed_at)
-      // Open immediately near extrapolated current debt — no count-from-zero
-      setDebtNow(computeDebtNow(debtSnap))
+      try {
+        const [debtSnap, avg] = await Promise.all([
+          fetchDebtSnapshot(),
+          fetchTrustedAvgUnitCost(),
+        ])
+        setSnap(debtSnap)
+        setAvgEgg(Number(avg.avg_unit_cost))
+        setSampleCount(avg.sample_count)
+        setLastPriceAt(avg.last_observed_at)
+        // Open immediately near extrapolated current debt — no count-from-zero
+        setDebtNow(computeDebtNow(debtSnap))
+      } catch (err) {
+        console.error('debt clock load failed', err)
+      }
     })()
   }, [])
 
-  // Slow the clock to a 1-second tick; the displayed value doesn't need frame-by-frame updates.
+  // Drive the meters off requestAnimationFrame so the fast digits roll like a
+  // ticker tape instead of jumping ~$89k once a second.
   useEffect(() => {
     if (!snap) return
 
-    const tick = () => {
-      setDebtNow(computeDebtNow(snap))
+    const interval = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? REDUCED_MOTION_TICK_MS
+      : TICK_INTERVAL_MS
+
+    let frame = 0
+    let lastPaint = 0
+
+    const loop = (now: number) => {
+      if (now - lastPaint >= interval) {
+        lastPaint = now
+        setDebtNow(computeDebtNow(snap))
+      }
+      frame = window.requestAnimationFrame(loop)
     }
 
-    tick()
-    const intervalId = window.setInterval(tick, 1000)
-    return () => window.clearInterval(intervalId)
+    setDebtNow(computeDebtNow(snap))
+    frame = window.requestAnimationFrame(loop)
+    return () => window.cancelAnimationFrame(frame)
   }, [snap])
 
   const eggsNow =
@@ -217,10 +183,8 @@ export function DebtClockPage() {
 
   return (
     <div className="h-full overflow-y-auto bg-clock-bg text-white">
+      <EggToss targetRef={cardRef} enabled={eggsValue != null} />
       <div className="mx-auto flex min-h-full max-w-5xl flex-col justify-center px-4 py-12 md:py-16">
-        <p className="mb-2 text-center text-xs font-semibold uppercase tracking-[0.25em] text-clock-muted">
-          EggDex presents
-        </p>
         <h1 className="text-center font-display text-3xl font-bold tracking-tight sm:text-4xl md:text-5xl">
           The Egg Debt Clock
         </h1>
@@ -228,21 +192,25 @@ export function DebtClockPage() {
           U.S. public debt, denominated in eggs — using EggDex&apos;s trusted average unit cost.
         </p>
 
-        <div className="mt-12 rounded-3xl border border-white/10 bg-black/40 p-6 text-center shadow-2xl md:p-10">
+        <div
+          ref={cardRef}
+          className="mt-12 rounded-3xl border border-white/10 bg-black/40 p-6 text-center shadow-2xl md:p-10"
+        >
           <div className="mb-2 text-xs uppercase tracking-[0.2em] text-clock-muted">
             National debt in eggs
           </div>
           {eggsValue != null ? (
-            <MeterValue
+            <TickerNumber
               meterId="eggs"
               value={eggsValue}
-              crack={crack}
-              className="inline-block font-mono text-2xl font-bold tabular-nums tracking-tight text-clock-digit sm:text-4xl md:text-5xl lg:text-6xl"
+              crackMeterId={crack?.meterId}
+              crackCharIndex={crack?.charIndex}
+              className="ticker-hero text-clock-digit"
               style={{ textShadow: '0 0 24px rgba(255,59,47,0.35)' }}
             />
           ) : (
             <span
-              className="inline-block font-mono text-2xl font-bold tabular-nums tracking-tight text-clock-digit sm:text-4xl md:text-5xl lg:text-6xl"
+              className="ticker ticker-hero text-clock-digit"
               style={{ textShadow: '0 0 24px rgba(255,59,47,0.35)' }}
             >
               —
@@ -256,9 +224,15 @@ export function DebtClockPage() {
           <div className="mt-6 grid gap-6 border-t border-white/10 pt-6 sm:grid-cols-3">
             <div>
               <div className="text-[10px] uppercase tracking-widest text-clock-muted">USD debt</div>
-              <div className="mt-1 font-mono text-lg text-white/90 sm:text-xl">
+              <div className="mt-2 text-white/90">
                 {usdValue != null ? (
-                  <MeterValue meterId="usd" value={usdValue} crack={crack} />
+                  <TickerNumber
+                    meterId="usd"
+                    value={usdValue}
+                    crackMeterId={crack?.meterId}
+                    crackCharIndex={crack?.charIndex}
+                    className="ticker-sub"
+                  />
                 ) : (
                   '…'
                 )}
@@ -268,9 +242,15 @@ export function DebtClockPage() {
               <div className="text-[10px] uppercase tracking-widest text-clock-muted">
                 Avg egg (trusted)
               </div>
-              <div className="mt-1 font-mono text-lg text-yolk sm:text-xl">
+              <div className="mt-2 text-yolk">
                 {avgEggValue != null ? (
-                  <MeterValue meterId="avg" value={avgEggValue} crack={crack} />
+                  <TickerNumber
+                    meterId="avg"
+                    value={avgEggValue}
+                    crackMeterId={crack?.meterId}
+                    crackCharIndex={crack?.charIndex}
+                    className="ticker-mid"
+                  />
                 ) : (
                   '…'
                 )}
@@ -280,9 +260,15 @@ export function DebtClockPage() {
               <div className="text-[10px] uppercase tracking-widest text-clock-muted">
                 Eggs / citizen
               </div>
-              <div className="mt-1 font-mono text-lg text-white/90 sm:text-xl">
+              <div className="mt-2 text-white/90">
                 {perCitizenValue != null ? (
-                  <MeterValue meterId="perCitizen" value={perCitizenValue} crack={crack} />
+                  <TickerNumber
+                    meterId="perCitizen"
+                    value={perCitizenValue}
+                    crackMeterId={crack?.meterId}
+                    crackCharIndex={crack?.charIndex}
+                    className="ticker-mid"
+                  />
                 ) : (
                   '…'
                 )}
@@ -296,9 +282,15 @@ export function DebtClockPage() {
             <div className="text-[10px] uppercase tracking-widest text-clock-muted">
               Est. eggs / second
             </div>
-            <div className="mt-1 font-mono text-2xl text-clock-digit">
+            <div className="mt-2 text-clock-digit">
               {perSecondValue != null ? (
-                <MeterValue meterId="perSecond" value={perSecondValue} crack={crack} />
+                <TickerNumber
+                  meterId="perSecond"
+                  value={perSecondValue}
+                  crackMeterId={crack?.meterId}
+                  crackCharIndex={crack?.charIndex}
+                  className="ticker-mid"
+                />
               ) : (
                 '…'
               )}

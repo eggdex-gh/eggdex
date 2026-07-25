@@ -5,6 +5,7 @@
   --font-display: "Fraunces", "Georgia", serif;
   --font-sans: "DM Sans", "Helvetica Neue", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-pixel: "Press Start 2P", ui-monospace, monospace;
 
   --color-yolk: #f5b942;
   --color-yolk-deep: #d4920f;
@@ -50,25 +51,117 @@
   .font-mono {
     font-family: var(--font-mono);
   }
+
+  .font-pixel {
+    font-family: var(--font-pixel);
+    letter-spacing: 0;
+    -webkit-font-smoothing: none;
+    font-smooth: never;
+  }
 }
 
-/* Egg Debt Clock: digit-to-egg crack effect (450ms, keep in sync with CRACK_DURATION_MS) */
-.egg-meter-cell {
+/* ---------------------------------------------------------------------------
+   Egg Debt Clock ticker: pixel digits that roll on change.
+   --------------------------------------------------------------------------- */
+.ticker {
+  display: inline-block;
+  font-family: var(--font-pixel);
+  letter-spacing: 0;
+  line-height: 1;
+  -webkit-font-smoothing: none;
+  white-space: nowrap;
+}
+
+/* Fluid sizes so the widest value still fits its container. Press Start 2P is a
+   full 1em per glyph, so the long values need small type. */
+.ticker-hero {
+  font-size: clamp(0.68rem, 4.1vw, 2.6rem);
+}
+
+.ticker-mid {
+  font-size: 1.05rem;
+}
+
+.ticker-sub {
+  font-size: 0.95rem;
+}
+
+/* From sm up the sub-meters share a three-column row and must shrink. */
+@media (min-width: 640px) {
+  .ticker-mid {
+    font-size: clamp(0.6rem, 1.9vw, 1rem);
+  }
+
+  .ticker-sub {
+    font-size: clamp(0.44rem, 1.45vw, 0.72rem);
+  }
+}
+
+.ticker-cell,
+.ticker-sep {
+  display: inline-block;
+  vertical-align: top;
+  width: 1ch;
+  height: 1.3em;
+  line-height: 1.3em;
+}
+
+.ticker-cell {
   position: relative;
-  display: inline-block;
 }
 
-.egg-meter-char {
-  display: inline-block;
+/* Separators never change, so they skip the roll window entirely. */
+.ticker-sep {
+  text-align: center;
 }
 
-.egg-meter-char-cracking {
-  animation: egg-digit-hide 450ms linear both;
+/* Commas and points carry a lot of empty side bearing; pull them tight. */
+.ticker-sep-narrow {
+  margin-left: -0.19ch;
+  margin-right: -0.19ch;
+}
+
+.ticker-window {
+  position: relative;
+  display: block;
+  height: 100%;
+  overflow: hidden;
+}
+
+.ticker-window-cracking {
+  animation: ticker-digit-hide var(--egg-crack-duration) linear both;
+}
+
+.ticker-roll {
+  display: block;
+}
+
+.ticker-roll-active {
+  animation: ticker-roll 150ms cubic-bezier(0.18, 0.72, 0.24, 1) both;
+}
+
+.ticker-glyph {
+  display: block;
+  height: 1.3em;
+  line-height: 1.3em;
+}
+
+@keyframes ticker-roll {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(-1.3em); }
+}
+
+/* ---------------------------------------------------------------------------
+   Digit-to-egg crack. Total length must match CRACK_DURATION_MS in
+   DebtClockPage.tsx.
+   --------------------------------------------------------------------------- */
+:root {
+  --egg-crack-duration: 1500ms;
 }
 
 .egg-crack-holder {
   position: absolute;
-  inset: 0;
+  inset: -0.1em -0.35em;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -76,93 +169,219 @@
 }
 
 .egg-crack-svg {
-  height: 0.95em;
+  height: 1.15em;
   width: auto;
   overflow: visible;
-  animation: egg-pop 450ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+  animation: egg-pop var(--egg-crack-duration) linear both;
 }
 
-.egg-crack-shell {
-  fill: var(--color-shell);
-  stroke: var(--color-ink);
-  stroke-width: 2.5;
-  stroke-linejoin: round;
+/* Whole egg wobbles first, then hands off to the split halves. */
+.egg-crack-whole {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: egg-wobble var(--egg-crack-duration) ease-in-out both;
+}
+
+.egg-crack-cracked {
+  opacity: 0;
+  animation: egg-cracked-in var(--egg-crack-duration) linear both;
+}
+
+.egg-crack-line {
+  opacity: 0;
+  animation: egg-line-in var(--egg-crack-duration) linear both;
 }
 
 .egg-crack-top {
   transform-box: fill-box;
-  transform-origin: 30% 90%;
-  animation: egg-split-top 450ms ease-in both;
+  transform-origin: 20% 100%;
+  animation: egg-split-top var(--egg-crack-duration) cubic-bezier(0.3, 0, 0.6, 1) both;
 }
 
 .egg-crack-bottom {
   transform-box: fill-box;
-  transform-origin: 50% 20%;
-  animation: egg-split-bottom 450ms ease-in both;
+  transform-origin: 50% 100%;
+  animation: egg-split-bottom var(--egg-crack-duration) cubic-bezier(0.25, 1.4, 0.5, 1) both;
 }
 
 .egg-crack-yolk {
-  fill: var(--color-yolk);
-  stroke: var(--color-yolk-deep);
-  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: 50% 80%;
   opacity: 0;
-  animation: egg-yolk-in 450ms linear both;
+  animation: egg-yolk-swell var(--egg-crack-duration) cubic-bezier(0.25, 1.5, 0.45, 1) both;
 }
 
-.egg-crack-line {
-  fill: none;
-  stroke: var(--color-ink);
-  stroke-width: 2;
-  stroke-linejoin: round;
-  opacity: 0;
-  animation: egg-line-in 450ms linear both;
-}
-
-@keyframes egg-digit-hide {
+@keyframes ticker-digit-hide {
   0% { opacity: 1; }
-  12% { opacity: 0; }
-  88% { opacity: 0; }
+  6% { opacity: 0; }
+  92% { opacity: 0; }
   100% { opacity: 1; }
 }
 
 @keyframes egg-pop {
-  0% { opacity: 0; transform: scale(0.4); }
-  16% { opacity: 1; transform: scale(1.12); }
-  28% { transform: scale(1); }
-  82% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(0.85); }
+  0% { opacity: 0; transform: scale(0.55) translateY(0.1em); }
+  7% { opacity: 1; transform: scale(1.1) translateY(0); }
+  12% { transform: scale(1); }
+  84% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.05) translateY(-0.12em); }
+}
+
+/* Two nervous shakes before the shell gives way at ~34%. */
+@keyframes egg-wobble {
+  0%, 10% { transform: rotate(0deg); opacity: 1; }
+  16% { transform: rotate(-5deg); }
+  22% { transform: rotate(4deg); }
+  28% { transform: rotate(-2.5deg); }
+  33% { transform: rotate(0deg); opacity: 1; }
+  34%, 100% { transform: rotate(0deg); opacity: 0; }
+}
+
+@keyframes egg-cracked-in {
+  0%, 33% { opacity: 0; }
+  34%, 100% { opacity: 1; }
 }
 
 @keyframes egg-line-in {
-  0%, 24% { opacity: 0; }
-  34% { opacity: 1; }
-  60% { opacity: 1; }
-  70%, 100% { opacity: 0; }
+  0%, 22% { opacity: 0; }
+  25% { opacity: 1; }
+  33% { opacity: 1; }
+  34%, 100% { opacity: 0; }
 }
 
+/* Shell transforms are in SVG user units (the sprite viewBox is 12x17). */
 @keyframes egg-split-top {
-  0%, 45% { transform: none; }
-  70% { transform: translate(-1.5px, -4.5px) rotate(-16deg); }
-  100% { transform: translate(-2px, -5.5px) rotate(-18deg); }
+  0%, 34% { transform: translate(0, 0) rotate(0deg); }
+  58% { transform: translate(-1px, -2.6px) rotate(-24deg); }
+  76% { transform: translate(-1.6px, -1.8px) rotate(-34deg); }
+  100% { transform: translate(-2px, -1.4px) rotate(-38deg); }
 }
 
 @keyframes egg-split-bottom {
-  0%, 45% { transform: none; }
-  70%, 100% { transform: translate(1px, 1.2px) rotate(3deg); }
+  0%, 34% { transform: translate(0, 0) rotate(0deg); }
+  62% { transform: translate(0.5px, 0.4px) rotate(4deg); }
+  100% { transform: translate(0.6px, 0.3px) rotate(3deg); }
 }
 
-@keyframes egg-yolk-in {
-  0%, 48% { opacity: 0; }
-  62%, 100% { opacity: 1; }
+/* Yolk swells out of the shell, jiggles, then settles. */
+@keyframes egg-yolk-swell {
+  0%, 36% { opacity: 0; transform: scale(0.2) translateY(1.6px); }
+  44% { opacity: 1; transform: scale(0.85) translateY(0.4px); }
+  58% { transform: scale(1.14) translateY(-0.5px); }
+  68% { transform: scale(0.96) translateY(0); }
+  78% { transform: scale(1.04) translateY(-0.2px); }
+  88%, 100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* ---------------------------------------------------------------------------
+   Egg toss: eggs arc in from behind the viewer and splat on the clock.
+   --------------------------------------------------------------------------- */
+.egg-toss-layer {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 30;
+}
+
+.egg-toss-egg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+  transform: translate3d(var(--from-x), var(--from-y), 0);
+  animation: egg-toss-x var(--flight) linear var(--delay) both;
+}
+
+.egg-toss-lift {
+  display: block;
+  animation: egg-toss-y var(--flight) linear var(--delay) both;
+}
+
+.egg-toss-spin {
+  display: block;
+  animation: egg-toss-spin var(--flight) linear var(--delay) both;
+}
+
+/* Sprite grids are 12x16 (egg) and 16x12 (splat); sizes and centering offsets
+   are derived from those ratios so no layout measurement is needed. */
+.egg-toss-sprite {
+  display: block;
+  height: var(--egg-size);
+  width: calc(var(--egg-size) * 0.75);
+  margin-top: calc(var(--egg-size) * -0.5);
+  margin-left: calc(var(--egg-size) * -0.375);
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.45));
+}
+
+.egg-toss-splat {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  transform: translate3d(var(--to-x), var(--to-y), 0);
+  animation: egg-toss-splat-life var(--splat-life) linear var(--splat-delay) both;
+}
+
+.egg-toss-splat-sprite {
+  display: block;
+  height: var(--splat-size);
+  width: calc(var(--splat-size) * 1.3333);
+  margin-top: calc(var(--splat-size) * -0.5);
+  margin-left: calc(var(--splat-size) * -0.6667);
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.35));
+  animation: egg-toss-splat-pop 300ms cubic-bezier(0.2, 1.6, 0.4, 1) var(--splat-delay) both;
+}
+
+@keyframes egg-toss-x {
+  0% { transform: translate3d(var(--from-x), var(--from-y), 0); }
+  100% { transform: translate3d(var(--to-x), var(--from-y), 0); }
+}
+
+/* Rises fast, tips over the apex, then falls onto the target. */
+@keyframes egg-toss-y {
+  0% {
+    transform: translateY(0);
+    animation-timing-function: cubic-bezier(0.12, 0.62, 0.4, 1);
+  }
+  52% {
+    transform: translateY(var(--apex));
+    animation-timing-function: cubic-bezier(0.5, 0, 0.85, 0.6);
+  }
+  100% { transform: translateY(var(--dy)); }
+}
+
+@keyframes egg-toss-spin {
+  0% { transform: scale(var(--scale-from)) rotate(0deg); opacity: 1; }
+  88% { opacity: 1; }
+  100% { transform: scale(var(--scale-to)) rotate(var(--spin)); opacity: 0; }
+}
+
+@keyframes egg-toss-splat-pop {
+  0% { transform: scale(0.55); }
+  55% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+
+@keyframes egg-toss-splat-life {
+  0% { opacity: 0; }
+  4% { opacity: 0.95; }
+  40% { opacity: 0.95; }
+  100% { opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .egg-crack-holder {
+  .egg-crack-holder,
+  .egg-toss-layer {
     display: none;
   }
 
-  .egg-meter-char-cracking {
+  .ticker-window-cracking,
+  .ticker-roll-active {
     animation: none;
+  }
+
+  .ticker-roll-active {
+    transform: translateY(-1.3em);
   }
 }
 

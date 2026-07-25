@@ -4,7 +4,7 @@ import * as maplibregl from 'maplibre-gl'
 import type { FeatureCollection, Point } from 'geojson'
 import type { MapFilters, PriceObservation } from '../types/eggdex'
 import { fetchObservationsInBbox, lookupZip } from '../lib/api'
-import { ObservationCard } from './ObservationCard'
+import { LocationPanel, type LocationGroup } from './LocationPanel'
 import { TrustBadge } from './TrustBadge'
 import { DEMO_ZIP_CENTROIDS } from '../data/demo'
 
@@ -15,32 +15,70 @@ const USA_BOUNDS: [number, number, number, number] = [-125.5, 24.2, -66.5, 49.5]
 
 const STYLE = 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json'
 
-function toGeoJSON(observations: PriceObservation[]): FeatureCollection<Point> {
-  const latest = new Map<string, PriceObservation>()
+function trustRank(t: PriceObservation['trust']): number {
+  if (t === 'verified') return 3
+  if (t === 'eggregator') return 2
+  return 1
+}
+
+function locationKey(lng: number, lat: number): string {
+  return `${lng.toFixed(5)},${lat.toFixed(5)}`
+}
+
+function groupByLocation(observations: PriceObservation[]): Map<string, LocationGroup> {
+  const groups = new Map<string, LocationGroup>()
   for (const o of observations) {
-    const prev = latest.get(o.store_location_id)
-    if (!prev || new Date(o.observed_at) > new Date(prev.observed_at)) {
-      latest.set(o.store_location_id, o)
+    const key = locationKey(o.lng, o.lat)
+    const existing = groups.get(key)
+    if (existing) {
+      existing.observations.push(o)
+    } else {
+      groups.set(key, { key, lat: o.lat, lng: o.lng, observations: [o] })
     }
   }
+  return groups
+}
 
+function toGeoJSON(groups: Map<string, LocationGroup>): FeatureCollection<Point> {
   return {
     type: 'FeatureCollection',
-    features: [...latest.values()].map((o) => ({
-      type: 'Feature',
-      properties: {
-        id: o.observation_id,
-        store_id: o.store_location_id,
-        chain: o.chain_name,
-        unit_cost: o.unit_cost,
-        trust: o.trust,
-        label: `$${o.unit_cost.toFixed(2)}`,
-      },
-      geometry: {
-        type: 'Point',
-        coordinates: [o.lng, o.lat],
-      },
-    })),
+    features: [...groups.values()].map((g) => {
+      const obs = g.observations
+      const costs = obs.map((o) => o.unit_cost)
+      const minCost = Math.min(...costs)
+      const maxCost = Math.max(...costs)
+      const stores = new Set(obs.map((o) => o.store_location_id))
+      const bestTrust = obs.reduce(
+        (best, o) => (trustRank(o.trust) > trustRank(best) ? o.trust : best),
+        obs[0].trust,
+      )
+      const chain =
+        stores.size === 1
+          ? obs[0].chain_name
+          : `${stores.size} stores`
+      const label =
+        obs.length > 1
+          ? `$${minCost.toFixed(2)} · ${obs.length} prices`
+          : `$${minCost.toFixed(2)}`
+
+      return {
+        type: 'Feature' as const,
+        properties: {
+          key: g.key,
+          obs_count: obs.length,
+          store_count: stores.size,
+          min_unit_cost: minCost,
+          max_unit_cost: maxCost,
+          chain,
+          trust: bestTrust,
+          label,
+        },
+        geometry: {
+          type: 'Point' as const,
+          coordinates: [g.lng, g.lat],
+        },
+      }
+    }),
   }
 }
 
@@ -58,6 +96,7 @@ export function EggMap() {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MaplibreMap | null>(null)
   const observationsRef = useRef<PriceObservation[]>([])
+  const locationGroupsRef = useRef<Map<string, LocationGroup>>(new Map())
   const [searchParams, setSearchParams] = useSearchParams()
   const pendingFlyRef = useRef<{ lat: number; lng: number } | null>(null)
   const didConsumeParams = useRef(false)
@@ -66,10 +105,12 @@ export function EggMap() {
     ...defaultFilters,
     includeUnverified: searchParams.get('unverified') === '1',
   }))
-  const [selected, setSelected] = useState<PriceObservation | null>(null)
+  const [selectedGroup, setSelectedGroup] = useState<LocationGroup | null>(null)
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(false)
-  const [count, setCount] = useState(0)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [priceCount, setPriceCount] = useState(0)
+  const [locationCount, setLocationCount] = useState(0)
   const filtersRef = useRef(filters)
   filtersRef.current = filters
 
@@ -89,6 +130,7 @@ export function EggMap() {
   const loadBbox = async (map: MaplibreMap) => {
     const b = map.getBounds()
     setLoading(true)
+    setLoadError(null)
     try {
       const rows = await fetchObservationsInBbox(
         b.getWest(),
@@ -98,9 +140,15 @@ export function EggMap() {
         filtersRef.current,
       )
       observationsRef.current = rows
-      setCount(rows.length)
+      const groups = groupByLocation(rows)
+      locationGroupsRef.current = groups
+      setPriceCount(rows.length)
+      setLocationCount(groups.size)
       const source = map.getSource('eggs') as GeoJSONSource | undefined
-      source?.setData(toGeoJSON(rows))
+      source?.setData(toGeoJSON(groups))
+    } catch (err) {
+      console.error(err)
+      setLoadError(err instanceof Error ? err.message : 'Failed to load map data')
     } finally {
       setLoading(false)
     }
@@ -126,10 +174,13 @@ export function EggMap() {
     map.on('load', () => {
       map.addSource('eggs', {
         type: 'geojson',
-        data: toGeoJSON([]),
+        data: toGeoJSON(new Map()),
         cluster: true,
         clusterMaxZoom: 12,
         clusterRadius: 52,
+        clusterProperties: {
+          obs_total: ['+', ['get', 'obs_count']],
+        },
       })
 
       map.addLayer({
@@ -139,7 +190,7 @@ export function EggMap() {
         filter: ['has', 'point_count'],
         paint: {
           'circle-color': '#f5b942',
-          'circle-radius': ['step', ['get', 'point_count'], 16, 5, 22, 15, 28],
+          'circle-radius': ['step', ['get', 'obs_total'], 16, 5, 22, 15, 28, 40, 34],
           'circle-stroke-width': 2,
           'circle-stroke-color': '#fff8ee',
         },
@@ -151,7 +202,7 @@ export function EggMap() {
         source: 'eggs',
         filter: ['has', 'point_count'],
         layout: {
-          'text-field': '{point_count_abbreviated}',
+          'text-field': ['get', 'obs_total'],
           'text-size': 12,
           'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
         },
@@ -173,7 +224,7 @@ export function EggMap() {
             '#1d4e89',
             '#8a6a2f',
           ],
-          'circle-radius': 8,
+          'circle-radius': ['step', ['get', 'obs_count'], 8, 2, 10, 5, 12, 10, 14],
           'circle-stroke-width': 2,
           'circle-stroke-color': '#fff8ee',
         },
@@ -224,10 +275,10 @@ export function EggMap() {
     })
 
     map.on('click', 'unclustered', (e: maplibregl.MapLayerMouseEvent) => {
-      const id = e.features?.[0]?.properties?.id as string | undefined
-      if (!id) return
-      const obs = observationsRef.current.find((o) => o.observation_id === id)
-      if (obs) setSelected(obs)
+      const key = e.features?.[0]?.properties?.key as string | undefined
+      if (!key) return
+      const group = locationGroupsRef.current.get(key)
+      if (group) setSelectedGroup(group)
     })
 
     map.on('mouseenter', 'clusters', () => {
@@ -331,6 +382,12 @@ export function EggMap() {
     [filters],
   )
 
+  const statusText = loading
+    ? 'Updating…'
+    : loadError
+      ? loadError
+      : `${priceCount} price${priceCount === 1 ? '' : 's'} at ${locationCount} location${locationCount === 1 ? '' : 's'}`
+
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full" />
@@ -385,8 +442,8 @@ export function EggMap() {
           </label>
         </div>
 
-        <div className="pointer-events-none text-xs text-ink-muted">
-          {loading ? 'Updating…' : `${count} observation${count === 1 ? '' : 's'} in view`}
+        <div className={`pointer-events-none text-xs ${loadError ? 'text-red-700' : 'text-ink-muted'}`}>
+          {statusText}
           <span className="mx-2">·</span>
           <span className="inline-flex items-center gap-2">
             <TrustBadge trust="verified" />
@@ -396,10 +453,10 @@ export function EggMap() {
         </div>
       </div>
 
-      {selected && (
+      {selectedGroup && (
         <div className="absolute bottom-4 left-4 right-4 z-20 md:bottom-auto md:left-auto md:right-4 md:top-24 md:w-80">
           <div className="overflow-hidden rounded-2xl shadow-2xl ring-1 ring-black/10">
-            <ObservationCard observation={selected} onClose={() => setSelected(null)} />
+            <LocationPanel group={selectedGroup} onClose={() => setSelectedGroup(null)} />
           </div>
         </div>
       )}

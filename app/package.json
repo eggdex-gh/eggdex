@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "seed": "tsx scripts/seed.ts",
     "seed:zips": "tsx scripts/seed-zips.ts",
+    "retrust": "tsx scripts/retrust-batch.ts",
     "invite": "tsx scripts/invite.ts"
   },
   "dependencies": {

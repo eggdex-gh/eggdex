@@ -3,11 +3,14 @@
  *
  * Usage:
  *   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npx tsx scripts/seed.ts [path/to/seed.json]
+ *   npx tsx scripts/seed.ts ./data/eggregators/batch.json --allow-uniform-prices
  *
  * If no file is given, seeds built-in sample data as trust=verified.
  * Re-running the same batch is safe: same-day / same-price product rows are skipped.
  *
  * Lat/lng are optional when zip_centroids are seeded (`npm run seed:zips`).
+ * Batches where ≥5 states share an identical product+price vector are refused
+ * unless `--allow-uniform-prices` is passed (guards against national scrape data).
  */
 import { createClient } from '@supabase/supabase-js'
 import { readFileSync } from 'node:fs'
@@ -477,8 +480,66 @@ async function prepareRows(
   return { resolved, withExplicitCoords, failed }
 }
 
+async function warnUniformCrossStatePrices(rows: SeedRow[], allowUniform: boolean) {
+  /** Fingerprint of the full product+price set for a state. */
+  const byState = new Map<string, string>()
+  const stateRows = new Map<string, SeedRow[]>()
+  for (const r of rows) {
+    const st = r.stateCode.trim().toUpperCase()
+    const list = stateRows.get(st) ?? []
+    list.push(r)
+    stateRows.set(st, list)
+  }
+  for (const [st, list] of stateRows) {
+    const fp = list
+      .map(
+        (r) =>
+          `${r.brand.trim()}|${r.count}|${r.size ?? 'L'}|${r.color ?? 'white'}|${Number(r.price)}|${r.isOrganic ?? false}|${r.isCageFree ?? false}|${r.isFreeRange ?? false}|${r.isPastureRaised ?? false}`,
+      )
+      .sort()
+      .join(';')
+    byState.set(st, fp)
+  }
+
+  const groups = new Map<string, string[]>()
+  for (const [st, fp] of byState) {
+    const g = groups.get(fp) ?? []
+    g.push(st)
+    groups.set(fp, g)
+  }
+
+  const uniform = [...groups.values()].filter((sts) => sts.length >= 3)
+  if (!uniform.length) return
+
+  console.warn('')
+  console.warn('⚠  Uniform cross-state prices detected:')
+  for (const sts of uniform) {
+    console.warn(
+      `   ${sts.length} states share an identical product+price vector: ${sts.sort().join(', ')}`,
+    )
+  }
+  console.warn(
+    '   This usually means national/default shelf data, not local store prices.',
+  )
+
+  const maxShared = Math.max(...uniform.map((s) => s.length))
+  if (maxShared >= 5 && !allowUniform) {
+    console.error('')
+    console.error(
+      'Refusing to seed: ≥5 states share identical prices. Pass --allow-uniform-prices to override.',
+    )
+    process.exit(1)
+  }
+  if (maxShared >= 5 && allowUniform) {
+    console.warn('   Continuing because --allow-uniform-prices was set.')
+  }
+  console.warn('')
+}
+
 async function main() {
-  const fileArg = process.argv[2]
+  const argv = process.argv.slice(2)
+  const allowUniform = argv.includes('--allow-uniform-prices')
+  const fileArg = argv.find((a) => !a.startsWith('--'))
   let rows: SeedRow[] = DEFAULT_SEED
   if (fileArg) {
     const parsed = JSON.parse(readFileSync(resolve(fileArg), 'utf8'))
@@ -490,6 +551,7 @@ async function main() {
   }
 
   console.log(`Preparing ${rows.length} observations…`)
+  await warnUniformCrossStatePrices(rows, allowUniform)
   await upsertLookups()
 
   const { resolved, withExplicitCoords, failed: prepareFailed } = await prepareRows(rows)

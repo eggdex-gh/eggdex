@@ -84,3 +84,17 @@ export interface DailyAvg {
   avg_unit_cost: number
   sample_count: number
 }
+
+export interface TrendsOverview {
+  avg_unit_cost: number
+  sample_count: number
+  location_count: number
+  last_observed_at: string | null
+}
+
+export interface BrandAvg {
+  brand: string
+  avg_unit_cost: number
+  min_unit_cost: number
+  sample_count: number
+}

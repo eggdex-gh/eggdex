@@ -1,6 +1,18 @@
-import type { MapFilters, PriceObservation, AvgUnitCost, DailyAvg } from '../types/eggdex'
+import type {
+  MapFilters,
+  PriceObservation,
+  AvgUnitCost,
+  DailyAvg,
+  TrendsOverview,
+  BrandAvg,
+} from '../types/eggdex'
 import { isSupabaseConfigured, supabase } from './supabase'
-import { DEMO_OBSERVATIONS, DEMO_AVG_UNIT_COST, DEMO_DAILY_AVG, DEMO_ZIP_CENTROIDS } from '../data/demo'
+import {
+  DEMO_OBSERVATIONS,
+  DEMO_AVG_UNIT_COST,
+  DEMO_DAILY_AVG,
+  DEMO_ZIP_CENTROIDS,
+} from '../data/demo'
 
 function inBbox(
   obs: PriceObservation,
@@ -23,6 +35,12 @@ function applyFilters(obs: PriceObservation[], filters: MapFilters): PriceObserv
     if (filters.purchased !== null && o.purchased !== filters.purchased) return false
     return true
   })
+}
+
+function demoTrusted(includeUnverified: boolean): PriceObservation[] {
+  return includeUnverified
+    ? DEMO_OBSERVATIONS
+    : DEMO_OBSERVATIONS.filter((o) => o.trust !== 'unverified')
 }
 
 export async function fetchObservationsInBbox(
@@ -51,15 +69,12 @@ export async function fetchObservationsInBbox(
     filter_free_range: filters.freeRange,
     filter_pasture: filters.pasture,
     filter_purchased: filters.purchased,
-    limit_n: 800,
+    limit_n: 2000,
   })
 
   if (error) {
     console.error('bbox query failed', error)
-    return applyFilters(
-      DEMO_OBSERVATIONS.filter((o) => inBbox(o, minLng, minLat, maxLng, maxLat)),
-      filters,
-    )
+    throw new Error(error.message || 'Failed to load map observations')
   }
 
   return (data ?? []) as PriceObservation[]
@@ -107,22 +122,138 @@ export async function fetchTrustedAvgUnitCost(): Promise<AvgUnitCost> {
   }
 
   const { data, error } = await supabase.from('avg_unit_cost_trusted').select('*').maybeSingle()
-  if (error || !data) return DEMO_AVG_UNIT_COST
+  if (error) {
+    console.error('avg unit cost failed', error)
+    throw new Error(error.message || 'Failed to load average unit cost')
+  }
+  if (!data) {
+    return { avg_unit_cost: 0, sample_count: 0, last_observed_at: null }
+  }
   return data as AvgUnitCost
 }
 
-export async function fetchDailyAvg(daysBack = 90): Promise<DailyAvg[]> {
+export async function fetchDailyAvg(
+  daysBack = 90,
+  includeUnverified = false,
+): Promise<DailyAvg[]> {
   if (!isSupabaseConfigured || !supabase) {
     return DEMO_DAILY_AVG
   }
 
   const { data, error } = await supabase.rpc('get_daily_avg_unit_cost', {
     days_back: daysBack,
-    include_unverified: false,
+    include_unverified: includeUnverified,
   })
 
-  if (error || !data) return DEMO_DAILY_AVG
-  return data as DailyAvg[]
+  if (error) {
+    console.error('daily avg failed', error)
+    throw new Error(error.message || 'Failed to load daily averages')
+  }
+  return (data ?? []) as DailyAvg[]
+}
+
+export async function fetchTrendsOverview(
+  daysBack = 90,
+  includeUnverified = false,
+): Promise<TrendsOverview> {
+  if (!isSupabaseConfigured || !supabase) {
+    const rows = demoTrusted(includeUnverified)
+    const avg = rows.length
+      ? rows.reduce((s, o) => s + o.unit_cost, 0) / rows.length
+      : 0
+    return {
+      avg_unit_cost: Number(avg.toFixed(4)),
+      sample_count: rows.length,
+      location_count: new Set(rows.map((o) => o.store_location_id)).size,
+      last_observed_at: rows[0]?.observed_at ?? null,
+    }
+  }
+
+  const { data, error } = await supabase.rpc('get_trends_overview', {
+    days_back: daysBack,
+    include_unverified: includeUnverified,
+  })
+
+  if (error) {
+    console.error('trends overview failed', error)
+    throw new Error(error.message || 'Failed to load trends overview')
+  }
+
+  const row = Array.isArray(data) ? data[0] : data
+  if (!row) {
+    return {
+      avg_unit_cost: 0,
+      sample_count: 0,
+      location_count: 0,
+      last_observed_at: null,
+    }
+  }
+  return row as TrendsOverview
+}
+
+export async function fetchBrandAverages(
+  daysBack = 90,
+  includeUnverified = false,
+  limitN = 12,
+): Promise<BrandAvg[]> {
+  if (!isSupabaseConfigured || !supabase) {
+    const map = new Map<string, { sum: number; n: number; min: number }>()
+    for (const o of demoTrusted(includeUnverified)) {
+      const cur = map.get(o.brand) ?? { sum: 0, n: 0, min: Infinity }
+      cur.sum += o.unit_cost
+      cur.n += 1
+      cur.min = Math.min(cur.min, o.unit_cost)
+      map.set(o.brand, cur)
+    }
+    return [...map.entries()]
+      .map(([brand, v]) => ({
+        brand,
+        avg_unit_cost: Number((v.sum / v.n).toFixed(4)),
+        min_unit_cost: Number(v.min.toFixed(4)),
+        sample_count: v.n,
+      }))
+      .sort((a, b) => a.avg_unit_cost - b.avg_unit_cost)
+      .slice(0, limitN)
+  }
+
+  const { data, error } = await supabase.rpc('get_brand_unit_cost_stats', {
+    days_back: daysBack,
+    include_unverified: includeUnverified,
+    limit_n: limitN,
+  })
+
+  if (error) {
+    console.error('brand averages failed', error)
+    throw new Error(error.message || 'Failed to load brand averages')
+  }
+  return (data ?? []) as BrandAvg[]
+}
+
+export async function fetchPriceLeaders(
+  cheapest: boolean,
+  daysBack = 90,
+  includeUnverified = false,
+  limitN = 8,
+): Promise<PriceObservation[]> {
+  if (!isSupabaseConfigured || !supabase) {
+    const sorted = [...demoTrusted(includeUnverified)].sort((a, b) =>
+      cheapest ? a.unit_cost - b.unit_cost : b.unit_cost - a.unit_cost,
+    )
+    return sorted.slice(0, limitN)
+  }
+
+  const { data, error } = await supabase.rpc('get_price_extremes', {
+    p_direction: cheapest ? 'low' : 'high',
+    days_back: daysBack,
+    include_unverified: includeUnverified,
+    limit_n: limitN,
+  })
+
+  if (error) {
+    console.error('price leaders failed', error)
+    throw new Error(error.message || 'Failed to load price leaders')
+  }
+  return (data ?? []) as PriceObservation[]
 }
 
 export async function fetchBrands(): Promise<string[]> {
@@ -139,21 +270,4 @@ export async function fetchStoreChains(): Promise<string[]> {
   }
   const { data } = await supabase.from('store_chains').select('name').order('name')
   return (data ?? []).map((r: { name: string }) => r.name)
-}
-
-export async function fetchAllTrustedObservations(): Promise<PriceObservation[]> {
-  if (!isSupabaseConfigured || !supabase) {
-    return DEMO_OBSERVATIONS.filter((o) => o.trust !== 'unverified')
-  }
-
-  // Wide US bbox
-  return fetchObservationsInBbox(-125, 24, -66, 50, {
-    includeUnverified: false,
-    brand: '',
-    organic: null,
-    cageFree: null,
-    freeRange: null,
-    pasture: null,
-    purchased: null,
-  })
 }

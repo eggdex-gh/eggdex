@@ -11,21 +11,62 @@ import {
   Bar,
 } from 'recharts'
 import { format, parseISO } from 'date-fns'
-import { fetchAllTrustedObservations, fetchDailyAvg } from '../lib/api'
-import type { DailyAvg, PriceObservation } from '../types/eggdex'
+import {
+  fetchBrandAverages,
+  fetchDailyAvg,
+  fetchPriceLeaders,
+  fetchTrendsOverview,
+} from '../lib/api'
+import type { BrandAvg, DailyAvg, PriceObservation, TrendsOverview } from '../types/eggdex'
 import { TrustBadge } from '../components/TrustBadge'
 
+const DAYS_BACK = 90
+
 export function TrendsPage() {
+  const [includeUnverified, setIncludeUnverified] = useState(false)
   const [daily, setDaily] = useState<DailyAvg[]>([])
-  const [observations, setObservations] = useState<PriceObservation[]>([])
+  const [overview, setOverview] = useState<TrendsOverview | null>(null)
+  const [byBrand, setByBrand] = useState<BrandAvg[]>([])
+  const [budget, setBudget] = useState<PriceObservation[]>([])
+  const [premium, setPremium] = useState<PriceObservation[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    let cancelled = false
     void (async () => {
-      const [d, o] = await Promise.all([fetchDailyAvg(90), fetchAllTrustedObservations()])
-      setDaily(d)
-      setObservations(o)
+      setLoading(true)
+      setError(null)
+      try {
+        const [d, o, brands, cheap, pricey] = await Promise.all([
+          fetchDailyAvg(DAYS_BACK, includeUnverified),
+          fetchTrendsOverview(DAYS_BACK, includeUnverified),
+          fetchBrandAverages(DAYS_BACK, includeUnverified, 12),
+          fetchPriceLeaders(true, DAYS_BACK, includeUnverified, 8),
+          fetchPriceLeaders(false, DAYS_BACK, includeUnverified, 8),
+        ])
+        if (cancelled) return
+        setDaily(d)
+        setOverview(o)
+        setByBrand(brands)
+        setBudget(cheap)
+        setPremium(pricey)
+      } catch (err) {
+        if (cancelled) return
+        setError(err instanceof Error ? err.message : 'Failed to load trends')
+        setDaily([])
+        setOverview(null)
+        setByBrand([])
+        setBudget([])
+        setPremium([])
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
     })()
-  }, [])
+    return () => {
+      cancelled = true
+    }
+  }, [includeUnverified])
 
   const chartData = useMemo(
     () =>
@@ -38,41 +79,15 @@ export function TrendsPage() {
     [daily],
   )
 
-  const byBrand = useMemo(() => {
-    const map = new Map<string, { sum: number; n: number; min: number }>()
-    for (const o of observations) {
-      const cur = map.get(o.brand) ?? { sum: 0, n: 0, min: Infinity }
-      cur.sum += o.unit_cost
-      cur.n += 1
-      cur.min = Math.min(cur.min, o.unit_cost)
-      map.set(o.brand, cur)
-    }
-    return [...map.entries()]
-      .map(([brand, v]) => ({
-        brand,
-        avg: Number((v.sum / v.n).toFixed(3)),
-        min: Number(v.min.toFixed(3)),
-        n: v.n,
-      }))
-      .sort((a, b) => a.avg - b.avg)
-      .slice(0, 12)
-  }, [observations])
-
-  const budget = useMemo(
+  const brandChart = useMemo(
     () =>
-      [...observations].sort((a, b) => a.unit_cost - b.unit_cost).slice(0, 8),
-    [observations],
+      byBrand.map((b) => ({
+        brand: b.brand,
+        avg: Number(b.avg_unit_cost),
+        n: b.sample_count,
+      })),
+    [byBrand],
   )
-  const premium = useMemo(
-    () =>
-      [...observations].sort((a, b) => b.unit_cost - a.unit_cost).slice(0, 8),
-    [observations],
-  )
-
-  const nationalAvg = useMemo(() => {
-    if (!observations.length) return null
-    return observations.reduce((s, o) => s + o.unit_cost, 0) / observations.length
-  }, [observations])
 
   return (
     <div className="h-full overflow-y-auto">
@@ -81,66 +96,104 @@ export function TrendsPage() {
           <div>
             <h1 className="font-display text-3xl font-bold tracking-tight">Trends</h1>
             <p className="mt-1 text-sm text-ink-muted">
-              Trusted observations only (verified + eggregator).
+              {includeUnverified
+                ? 'All observations (verified, eggregator, and unverified).'
+                : 'Trusted observations only (verified + eggregator).'}
             </p>
           </div>
-          {nationalAvg != null && (
-            <div className="rounded-2xl bg-white px-5 py-3 shadow-sm ring-1 ring-black/5">
-              <div className="text-[10px] font-semibold uppercase tracking-widest text-ink-muted">
-                National avg unit cost
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex cursor-pointer items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-medium text-ink-muted shadow-sm ring-1 ring-black/5">
+              <input
+                type="checkbox"
+                checked={includeUnverified}
+                onChange={(e) => setIncludeUnverified(e.target.checked)}
+                className="accent-unverified"
+              />
+              Include unverified
+            </label>
+            {overview && overview.sample_count > 0 && (
+              <div className="rounded-2xl bg-white px-5 py-3 shadow-sm ring-1 ring-black/5">
+                <div className="text-[10px] font-semibold uppercase tracking-widest text-ink-muted">
+                  National avg unit cost
+                </div>
+                <div className="font-mono text-2xl font-bold text-moss">
+                  ${Number(overview.avg_unit_cost).toFixed(3)}
+                </div>
+                <div className="mt-0.5 text-[10px] text-ink-muted">
+                  {overview.sample_count} prices · {overview.location_count} locations
+                </div>
               </div>
-              <div className="font-mono text-2xl font-bold text-moss">
-                ${nationalAvg.toFixed(3)}
-              </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
+
+        {error && (
+          <div className="mt-6 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200">
+            {error}
+          </div>
+        )}
+
+        {loading && !error && (
+          <div className="mt-6 text-sm text-ink-muted">Loading trends…</div>
+        )}
 
         <section className="mt-8 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5 md:p-6">
           <h2 className="font-display text-lg font-semibold">Unit cost over time</h2>
           <div className="mt-4 h-64 w-full md:h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f3e6d4" />
-                <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke="#5c534c" />
-                <YAxis
-                  domain={['auto', 'auto']}
-                  tick={{ fontSize: 11 }}
-                  stroke="#5c534c"
-                  tickFormatter={(v) => `$${v}`}
-                />
-                <Tooltip
-                  formatter={(v) => [`$${Number(v).toFixed(3)}`, 'Avg / egg']}
-                  contentStyle={{ borderRadius: 12, border: '1px solid #f3e6d4' }}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="avg"
-                  stroke="#2f5d3a"
-                  strokeWidth={2.5}
-                  dot={false}
-                  activeDot={{ r: 5 }}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+            {chartData.length === 0 && !loading ? (
+              <div className="flex h-full items-center justify-center text-sm text-ink-muted">
+                No observations in this window yet.
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={chartData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f3e6d4" />
+                  <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke="#5c534c" />
+                  <YAxis
+                    domain={['auto', 'auto']}
+                    tick={{ fontSize: 11 }}
+                    stroke="#5c534c"
+                    tickFormatter={(v) => `$${v}`}
+                  />
+                  <Tooltip
+                    formatter={(v) => [`$${Number(v).toFixed(3)}`, 'Avg / egg']}
+                    contentStyle={{ borderRadius: 12, border: '1px solid #f3e6d4' }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="avg"
+                    stroke="#2f5d3a"
+                    strokeWidth={2.5}
+                    dot={chartData.length < 3 ? { r: 4 } : false}
+                    activeDot={{ r: 5 }}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </section>
 
         <section className="mt-6 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5 md:p-6">
           <h2 className="font-display text-lg font-semibold">Average by brand</h2>
           <div className="mt-4 h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={byBrand} layout="vertical" margin={{ left: 24 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f3e6d4" horizontal={false} />
-                <XAxis type="number" tickFormatter={(v) => `$${v}`} tick={{ fontSize: 11 }} />
-                <YAxis type="category" dataKey="brand" width={110} tick={{ fontSize: 11 }} />
-                <Tooltip
-                  formatter={(v) => [`$${Number(v).toFixed(3)}`, 'Avg / egg']}
-                  contentStyle={{ borderRadius: 12, border: '1px solid #f3e6d4' }}
-                />
-                <Bar dataKey="avg" fill="#f5b942" radius={[0, 6, 6, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {brandChart.length === 0 && !loading ? (
+              <div className="flex h-full items-center justify-center text-sm text-ink-muted">
+                No brand data yet.
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={brandChart} layout="vertical" margin={{ left: 24 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f3e6d4" horizontal={false} />
+                  <XAxis type="number" tickFormatter={(v) => `$${v}`} tick={{ fontSize: 11 }} />
+                  <YAxis type="category" dataKey="brand" width={110} tick={{ fontSize: 11 }} />
+                  <Tooltip
+                    formatter={(v) => [`$${Number(v).toFixed(3)}`, 'Avg / egg']}
+                    contentStyle={{ borderRadius: 12, border: '1px solid #f3e6d4' }}
+                  />
+                  <Bar dataKey="avg" fill="#f5b942" radius={[0, 6, 6, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </section>
 
@@ -183,7 +236,7 @@ function LeaderTable({
                 tone === 'budget' ? 'text-moss' : 'text-yolk-deep'
               }`}
             >
-              ${o.unit_cost.toFixed(3)}
+              ${Number(o.unit_cost).toFixed(3)}
             </div>
           </li>
         ))}
