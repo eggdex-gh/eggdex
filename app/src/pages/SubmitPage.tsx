@@ -495,7 +495,7 @@ export function SubmitPage() {
               <input
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                placeholder="EGG-XXXX-XXXX"
+                placeholder="EGG-XXXXX-XXXXX-XXXXX"
                 className="w-full rounded-xl bg-shell px-3 py-2.5 font-mono outline-none ring-1 ring-shell-dim focus:ring-2 focus:ring-eggregator"
               />
               <p className="mt-1 text-xs text-ink-muted">

@@ -7,7 +7,7 @@
  *   npx tsx scripts/invite.ts deactivate --id <uuid>
  */
 import { createClient } from '@supabase/supabase-js'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomInt } from 'node:crypto'
 import { resolve } from 'node:path'
 import { config } from 'dotenv'
 
@@ -24,14 +24,37 @@ if (!url || !key) {
 
 const supabase = createClient(url, key, { auth: { persistSession: false } })
 
+/**
+ * Bare SHA-256 with no salt is acceptable here only because the code itself is
+ * high-entropy random; it is not a user-chosen password.
+ */
 function hashCode(code: string): string {
   return createHash('sha256').update(code.trim().toUpperCase()).digest('hex')
 }
 
+/** Crockford-style base32 minus I/L/O/U so codes survive being read aloud. */
+const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+const CODE_GROUPS = 3
+const CODE_GROUP_LEN = 5
+
+/**
+ * EGG-XXXXX-XXXXX-XXXXX — 15 base32 chars, ~75 bits.
+ *
+ * The previous format was 4 random bytes (~32 bits), which is within reach of
+ * sustained online guessing against the submit endpoint. Existing codes keep
+ * working: only generation changed, and the hash scheme is untouched.
+ */
 function generateCode(): string {
-  // EGG-XXXX-XXXX style
-  const raw = randomBytes(4).toString('hex').toUpperCase()
-  return `EGG-${raw.slice(0, 4)}-${raw.slice(4, 8)}`
+  const groups: string[] = []
+  for (let g = 0; g < CODE_GROUPS; g++) {
+    let group = ''
+    for (let i = 0; i < CODE_GROUP_LEN; i++) {
+      // randomInt is rejection-sampled, so no modulo bias.
+      group += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]
+    }
+    groups.push(group)
+  }
+  return `EGG-${groups.join('-')}`
 }
 
 function parseArgs(argv: string[]) {
